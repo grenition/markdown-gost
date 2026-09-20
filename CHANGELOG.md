@@ -1,6 +1,19 @@
 # CHANGELOG
 
 
+## v1.1.0 (2026-09-20)
+
+### Features
+
+- Native Windows font backend and cp1251-safe console output
+  ([`4139a73`](https://github.com/grenition/markdown-gost/commit/4139a73eaa646af8c48a16733310861b70f62efb))
+
+- font_lookup.py: pluggable discovery (fc-list on POSIX, Windows font registry via winreg),
+  MARKDOWN_GOST_FONT_BACKEND=auto|fc-list|windows - drive-letter-safe fc-list line parsing; UTF-8
+  subprocess decoding - CLI: reconfigure non-UTF streams with errors=replace at import so --help no
+  longer crashes on cp1251 consoles - tests + README/architecture notes
+
+
 ## v1.0.0 (2026-09-18)
 
 ### Chores
