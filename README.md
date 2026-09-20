@@ -16,8 +16,14 @@ PDF output requires a running [unoserver](https://github.com/unoconv/unoserver)
 (`pipx install unoserver && unoserver &`), reachable via `UNOSERVER_HOST` /
 `UNOSERVER_PORT` (default `127.0.0.1:2003`).
 Import requires pandoc >= 2.19 in PATH (`PANDOC_BINARY` to override).
-Fonts for accurate pagination: `apt install fontconfig fonts-liberation
-fonts-dejavu` (macOS: `brew install fontconfig font-liberation`).
+Fonts for accurate pagination:
+
+- Linux: `apt install fontconfig fonts-liberation fonts-dejavu`
+- macOS: `brew install fontconfig font-liberation`
+- Windows: resolved from the Windows font registry — no fontconfig needed; for PDF output use WSL or the Docker image
+
+`MARKDOWN_GOST_FONT_BACKEND=auto|fc-list|windows` overrides font discovery
+(auto = fc-list if present, else the Windows registry).
 
 Docker image with LibreOffice, unoserver, pandoc and fonts included:
 

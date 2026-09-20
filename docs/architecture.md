@@ -43,7 +43,7 @@ markdown-gost is a Markdown → GOST document compiler with two renderers
 | `core/parser/` | marko extension: attributes, sizing lists, GOST block syntax |
 | `core/ast/` | extended AST node types |
 | `renderable/` | one class per construct; emits DOCX paragraphs/tables |
-| `render/` | document assembly: renderer, layout tracker, paragraph sizer (font metrics via fontconfig/freetype), heading/figure numbering, references, bibliography, LaTeX→OMML math |
+| `render/` | document assembly: renderer, layout tracker, paragraph sizer (font metrics via freetype), font lookup (`font_lookup.py`: fc-list on POSIX, Windows font registry natively), heading/figure numbering, references, bibliography, LaTeX→OMML math |
 | `preview/` | second renderer over the same layout engine: `build_preview_model()` → serializable `PreviewDocument`, `render_preview_html()` → chunked HTML |
 | `output/pdf_writer.py` | thin XML-RPC client to a co-resident unoserver (LibreOffice). No HTTP server of its own |
 | `import_/` | DOCX/PDF → Markdown: pandoc runner + semantic postprocessors (captions, headings, listings, tables), image extraction into storage |
@@ -71,9 +71,11 @@ markdown-gost is a Markdown → GOST document compiler with two renderers
   works for storage-backed services.
 - **Config over hardcoding.** Every visual rule lives in YAML config with
   presets; institutional variants are new preset files, not code.
-- **Fonts are measured, not assumed.** `render/paragraph_sizer.py`
-  measures real glyph metrics through fontconfig (Liberation/DejaVu in the
-  image) to predict page breaks; see the README for host requirements.
+- **Fonts are measured, not assumed.** `render/font_lookup.py` resolves
+  faces pluggably — fc-list on POSIX, the Windows font registry natively
+  (`MARKDOWN_GOST_FONT_BACKEND` overrides); `render/paragraph_sizer.py`
+  measures real glyph metrics (Liberation/DejaVu in the image) to predict
+  page breaks; see the README for host requirements.
 
 ## Testing tiers
 

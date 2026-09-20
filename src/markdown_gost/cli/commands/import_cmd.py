@@ -1,4 +1,4 @@
-"""``markdown-gost import`` — конвертация DOCX/PDF → расширенный markdown.
+"""``markdown-gost import`` — конвертация DOCX/PDF -> расширенный markdown.
 
 T036 ввёл docx-импорт; T041 добавил PDF через unoserver-prepass.
 
@@ -65,7 +65,7 @@ def import_command(
 ) -> None:
     """Импорт DOCX/PDF в расширенный markdown markdown_gost.
 
-    PDF-input идёт через unoserver-prepass (PDF → DOCX → md). Сканированные
+    PDF-input идёт через unoserver-prepass (PDF -> DOCX -> md). Сканированные
     PDF без текстового слоя возвращаются как пустой md без падения.
     """
     if not input_path.exists():

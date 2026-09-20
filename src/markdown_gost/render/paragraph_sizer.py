@@ -1,9 +1,7 @@
 from __future__ import annotations
 
-import shutil
-import subprocess
 from dataclasses import dataclass
-from functools import cache, cached_property
+from functools import cached_property
 from inspect import ismethod
 from math import ceil
 from typing import Any, cast
@@ -19,6 +17,8 @@ from docx.text.run import Run
 from freetype import Face  # type: ignore[import-untyped]
 from PIL import Image, ImageDraw, ImageFont
 
+from .font_lookup import find_font
+
 # Calibration overrides: ``freetype`` reports a slightly different line height
 # from what Word actually uses for the listed font/size combinations. Adding
 # new entries is a deliberate, reviewable action — far better than ad-hoc
@@ -28,64 +28,6 @@ _LINE_HEIGHT_CALIBRATION: dict[tuple[str, int], float] = {
     ("Times", 14): 16.05,
     ("Courier", 12): 13.61,
 }
-
-
-@cache
-def find_font(name: str, bold: bool, italic: bool) -> str:
-    """Return the absolute path to a font matching name/bold/italic.
-
-    Uses ``fc-list`` (available on Linux and macOS via fontconfig). Raises
-    :class:`ValueError` if no match is found or the font name is empty.
-    """
-    if not name:
-        raise ValueError("Invalid font name")
-
-    fc_list = shutil.which("fc-list")
-    if fc_list is None:
-        raise RuntimeError("fc-list (fontconfig) is required for font lookup but was not found")
-
-    result = subprocess.run([fc_list], check=True, capture_output=True, text=True)
-    fonts = [line.split(":") for line in result.stdout.strip().split("\n")]
-    fonts = [font for font in fonts if len(font) == 3]
-
-    def _style_matches(styles: str, want_bold: bool, want_italic: bool) -> bool:
-        # "Oblique" is the upright-slanted form used by several free fonts
-        # (DejaVu Sans Mono, Liberation Mono) where MS-fonts would say
-        # "Italic". For width/line-height measurement they're interchangeable.
-        has_italic = "Italic" in styles or "Oblique" in styles
-        return ("Bold" in styles) == bool(want_bold) and has_italic == bool(want_italic)
-
-    for path, names, styles in fonts:
-        if name in names and _style_matches(styles, bold, italic):
-            return path
-
-    # Если конкретный font не найден (например, Arial на Linux-контейнере без
-    # MS-fonts), fallback на ближайший по характеру:
-    #   - моноширинные → DejaVu Sans Mono / Courier;
-    #   - sans-serif → Liberation Sans (metrically совпадает с Arial) / DejaVu Sans;
-    #   - остальные (serif) → Times New Roman / Liberation Serif / DejaVu Serif.
-    # Метрики поплывут на пару процентов, но layout не упадёт; sans/serif-разделение
-    # критично для table row-height в Docker, где Arial → DejaVu Serif давал перебор
-    # ~7% против реальной высоты, которую LO считает по Liberation Sans.
-    fallback_candidates: list[str]
-    lname = name.lower()
-    monospace_hints = ("mono", "consolas", "courier", "menlo", "fira", "source code")
-    sans_hints = ("arial", "helvetica", "verdana", "tahoma", "calibri", "segoe", "sans")
-    if any(hint in lname for hint in monospace_hints):
-        fallback_candidates = ["DejaVu Sans Mono", "Courier New", "Courier", "Menlo"]
-    elif any(hint in lname for hint in sans_hints):
-        fallback_candidates = ["Liberation Sans", "DejaVu Sans", "Arial"]
-    else:
-        fallback_candidates = ["Times New Roman", "Liberation Serif", "DejaVu Serif"]
-
-    for fallback in fallback_candidates:
-        if fallback == name:
-            continue
-        for path, names, styles in fonts:
-            if fallback in names and _style_matches(styles, bold, italic):
-                return path
-
-    raise ValueError(f"Font {name!r} (bold={bold}, italic={italic}) not found")
 
 
 def _safe_getmembers(obj: Any) -> list[tuple[str, Any]]:

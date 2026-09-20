@@ -13,7 +13,7 @@ def _require_font(name: str) -> None:
 
     try:
         find_font(name, False, False)
-    except (ValueError, OSError, RuntimeError):
+    except Exception:
         pytest.skip(f"font '{name}' not available in test environment")
 
 

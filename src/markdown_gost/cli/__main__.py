@@ -6,6 +6,7 @@ Commands: ``convert``, ``validate``. Exit codes: ``0`` ok, ``1`` user error
 
 from __future__ import annotations
 
+import contextlib
 import logging
 import sys
 from collections.abc import Callable
@@ -34,6 +35,22 @@ _CONFIG_HELP = (
     f"({', '.join(available_presets())}). "
     "Defaults to the built-in default preset."
 )
+
+
+def _safe_console(streams: tuple[Any, Any] | None = None) -> None:
+    """Make non-UTF consoles (cp1251) replace unencodable chars, not crash.
+
+    Runs at import time: click's eager ``--help`` executes before any group
+    callback, so a stream-level guard would fire too late.
+    """
+    for stream in streams or (sys.stdout, sys.stderr):
+        encoding = getattr(stream, "encoding", None) or ""
+        if encoding.lower() not in ("utf-8", "utf8") and hasattr(stream, "reconfigure"):
+            with contextlib.suppress(OSError, ValueError):
+                stream.reconfigure(errors="replace")
+
+
+_safe_console()
 
 
 def _resolve_format(explicit: str | None, output: Path | None) -> Format:
@@ -78,7 +95,7 @@ def _execute(action: Callable[[], Any]) -> Any:
     """Run *action* and translate exceptions to documented exit codes.
 
     ``ConfigError`` / ``ValueError`` (incl. pydantic ``ValidationError``) /
-    ``yaml.YAMLError`` → exit 1. Anything else → exit 2.
+    ``yaml.YAMLError`` -> exit 1. Anything else -> exit 2.
     """
 
     try:
@@ -101,7 +118,7 @@ def _execute(action: Callable[[], Any]) -> Any:
     help="Enable DEBUG-level logging.",
 )
 def cli(verbose: bool) -> None:
-    """markdown-gost — Markdown → DOCX/PDF по ГОСТ.
+    """markdown-gost — Markdown -> DOCX/PDF по ГОСТ.
 
     Пресет ГОСТа задаётся в YAML-конфиге или именем встроенного пресета
     в ``--config`` (см. ADR-0004).
