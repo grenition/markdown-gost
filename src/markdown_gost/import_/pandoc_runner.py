@@ -10,8 +10,13 @@ from __future__ import annotations
 
 import os
 import subprocess
-from dataclasses import dataclass
+from concurrent.futures import ThreadPoolExecutor
+from dataclasses import dataclass, field
 from pathlib import Path
+from typing import IO
+
+from .errors import PandocError
+from .limits import ImportLimits, check_limit
 
 DEFAULT_PANDOC_BINARY = "pandoc"
 DEFAULT_TIMEOUT_SECONDS = 60
@@ -27,8 +32,18 @@ _TO_EXTENSIONS = (
 )
 
 
-class PandocError(RuntimeError):
-    """Raised when ``pandoc`` is missing, times out, or returns non-zero."""
+def _read_output(
+    proc: subprocess.Popen[bytes], stream: IO[bytes], name: str, limit: int
+) -> bytes:
+    data = stream.read(limit + 1)
+    if len(data) > limit:
+        proc.kill()
+        check_limit(name, len(data), limit)
+    return data
+
+
+def _decode_output(data: bytes) -> str:
+    return data.decode("utf-8", errors="replace").replace("\r\n", "\n").replace("\r", "\n")
 
 
 @dataclass
@@ -42,8 +57,10 @@ class PandocRunner:
 
     binary: str | None = None
     timeout_seconds: int | None = None
+    limits: ImportLimits = field(default_factory=ImportLimits)
 
     def run(self, docx_path: Path, media_dir: Path) -> str:
+        """Convert a checked DOCX. Use ``import_docx`` for untrusted files."""
         if not docx_path.is_file():
             raise PandocError(f"input docx not found: {docx_path}")
         media_dir.mkdir(parents=True, exist_ok=True)
@@ -64,13 +81,26 @@ class PandocRunner:
         ]
 
         try:
-            proc = subprocess.run(
-                cmd,
-                capture_output=True,
-                text=True,
-                check=False,
-                timeout=timeout,
-            )
+            with subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE) as proc:
+                assert proc.stdout is not None and proc.stderr is not None
+                with ThreadPoolExecutor(max_workers=2) as readers:
+                    stdout = readers.submit(
+                        _read_output, proc, proc.stdout, "Pandoc stdout bytes",
+                        self.limits.max_markdown_bytes,
+                    )
+                    stderr = readers.submit(
+                        _read_output, proc, proc.stderr, "Pandoc stderr bytes",
+                        self.limits.max_diagnostic_bytes,
+                    )
+                    try:
+                        returncode = proc.wait(timeout=timeout)
+                    except BaseException:
+                        proc.kill()
+                        proc.wait()
+                        raise
+                    markdown = _decode_output(stdout.result())
+                    diagnostics = _decode_output(stderr.result())
+
         except FileNotFoundError as exc:
             raise PandocError(
                 f"pandoc binary not found: {binary!r} "
@@ -81,12 +111,12 @@ class PandocRunner:
                 f"pandoc timed out after {timeout}s on {docx_path}"
             ) from exc
 
-        if proc.returncode != 0:
+        if returncode != 0:
             raise PandocError(
-                f"pandoc exited with code {proc.returncode}: "
-                f"{proc.stderr.strip() or proc.stdout.strip() or '<no output>'}"
+                f"pandoc exited with code {returncode}: "
+                f"{diagnostics.strip() or markdown.strip() or '<no output>'}"
             )
-        return proc.stdout
+        return markdown
 
 
 __all__ = [
