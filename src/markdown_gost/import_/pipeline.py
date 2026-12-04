@@ -90,13 +90,9 @@ def _import_docx(
         if recover_pdf_text and _looks_empty(markdown):
             recovered = _recover_pdf_prepass_markdown(checked_docx)
             if recovered:
-                check_limit(
-                    "Recovered Markdown bytes",
-                    len(recovered.encode()),
-                    ctx.limits.max_markdown_bytes,
-                )
                 markdown = recovered
                 _LOGGER.info("pdf prepass markdown recovered from docx XML")
+        check_limit("Final Markdown bytes", len(markdown.encode()), ctx.limits.max_markdown_bytes)
 
     for stage_fallbacks in (scan_fallbacks, post_fallbacks):
         for stage, count in stage_fallbacks.items():

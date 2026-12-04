@@ -21,8 +21,11 @@ def _check_entry_count(source: IO[bytes], maximum: int) -> None:
     if footer is None:
         raise BadZipFile("Missing ZIP directory")
     signature, _, _, _, _, directory_size, _, _, _, directory_end = footer
-    if signature == zipfile.stringEndArchive64:  # type: ignore[attr-defined]
-        directory_end -= zipfile.sizeEndCentDir64 + zipfile.sizeEndCentDir64Locator  # type: ignore[attr-defined]
+    if signature == b"PK\x06\x06":
+        # Older Python versions report the regular footer offset for ZIP64.
+        source.seek(directory_end)
+        if source.read(4) == b"PK\x05\x06":
+            directory_end -= zipfile.sizeEndCentDir64 + zipfile.sizeEndCentDir64Locator  # type: ignore[attr-defined]
     position = directory_end - directory_size
     if position < 0:
         raise BadZipFile("Invalid ZIP directory offset")

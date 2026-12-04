@@ -10,7 +10,8 @@ from __future__ import annotations
 
 import os
 import subprocess
-from concurrent.futures import ThreadPoolExecutor
+import tempfile
+import time
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import IO
@@ -20,6 +21,9 @@ from .limits import ImportLimits, check_limit
 
 DEFAULT_PANDOC_BINARY = "pandoc"
 DEFAULT_TIMEOUT_SECONDS = 60
+_OUTPUT_CHECK_INTERVAL = 0.05
+
+type _Output = tuple[IO[bytes], str, int]
 
 # Order matches docs/import-syntax-mapping.md §1.
 _TO_EXTENSIONS = (
@@ -32,13 +36,25 @@ _TO_EXTENSIONS = (
 )
 
 
-def _read_output(
-    proc: subprocess.Popen[bytes], stream: IO[bytes], name: str, limit: int
-) -> bytes:
+def _wait_for_output(proc: subprocess.Popen[bytes], timeout: int, *outputs: _Output) -> int:
+    deadline = time.monotonic() + timeout
+    while True:
+        for stream, name, limit in outputs:
+            check_limit(name, os.fstat(stream.fileno()).st_size, limit)
+        remaining = deadline - time.monotonic()
+        if remaining <= 0:
+            raise subprocess.TimeoutExpired(proc.args, timeout)
+        try:
+            return proc.wait(timeout=min(remaining, _OUTPUT_CHECK_INTERVAL))
+        except subprocess.TimeoutExpired:
+            continue
+
+
+def _read_output(output: _Output) -> bytes:
+    stream, name, limit = output
+    stream.seek(0)
     data = stream.read(limit + 1)
-    if len(data) > limit:
-        proc.kill()
-        check_limit(name, len(data), limit)
+    check_limit(name, len(data), limit)
     return data
 
 
@@ -81,25 +97,24 @@ class PandocRunner:
         ]
 
         try:
-            with subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE) as proc:
-                assert proc.stdout is not None and proc.stderr is not None
-                with ThreadPoolExecutor(max_workers=2) as readers:
-                    stdout = readers.submit(
-                        _read_output, proc, proc.stdout, "Pandoc stdout bytes",
-                        self.limits.max_markdown_bytes,
-                    )
-                    stderr = readers.submit(
-                        _read_output, proc, proc.stderr, "Pandoc stderr bytes",
-                        self.limits.max_diagnostic_bytes,
-                    )
-                    try:
-                        returncode = proc.wait(timeout=timeout)
-                    except BaseException:
-                        proc.kill()
-                        proc.wait()
-                        raise
-                    markdown = _decode_output(stdout.result())
-                    diagnostics = _decode_output(stderr.result())
+            # Files keep capture bounded when an exited wrapper leaves inherited handles open.
+            with (
+                tempfile.TemporaryFile() as stdout,
+                tempfile.TemporaryFile() as stderr,
+                subprocess.Popen(cmd, stdout=stdout, stderr=stderr) as proc,
+            ):
+                output = (stdout, "Pandoc stdout bytes", self.limits.max_markdown_bytes)
+                diagnostics_output = (
+                    stderr, "Pandoc stderr bytes", self.limits.max_diagnostic_bytes
+                )
+                try:
+                    returncode = _wait_for_output(proc, timeout, output, diagnostics_output)
+                except BaseException:
+                    proc.kill()
+                    proc.wait()
+                    raise
+                markdown = _decode_output(_read_output(output))
+                diagnostics = _decode_output(_read_output(diagnostics_output))
 
         except FileNotFoundError as exc:
             raise PandocError(

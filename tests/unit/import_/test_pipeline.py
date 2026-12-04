@@ -688,3 +688,17 @@ def test_import_docx_accepts_zip64_with_archive_comment(tmp_path: Path) -> None:
 
     assert result.markdown == "Text\n"
     assert result.fallbacks.get("listing", 0) == 0
+
+
+def test_import_docx_checks_final_markdown_size(tmp_path: Path) -> None:
+    source = tmp_path / "in.docx"
+    _write_docx(source)
+    ctx = _ctx(tmp_path)
+    ctx.limits = replace(ctx.limits, max_markdown_bytes=9)
+
+    with (
+        mock.patch("markdown_gost.import_.pandoc_runner.PandocRunner.run", return_value="x"),
+        mock.patch("markdown_gost.import_.pipeline.postprocess", return_value=("ёжик!\n", {})),
+        pytest.raises(ImportLimitError, match="Final Markdown bytes"),
+    ):
+        import_docx(source, ctx)
