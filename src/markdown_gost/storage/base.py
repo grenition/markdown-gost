@@ -15,6 +15,8 @@ from dataclasses import dataclass
 from datetime import datetime
 from typing import Protocol, runtime_checkable
 
+MAX_IMAGE_BYTES = 16 * 1024 * 1024
+
 
 class StorageError(RuntimeError):
     """Базовая ошибка storage: ресурс не найден / битая ссылка / I/O."""
@@ -66,3 +68,19 @@ class Storage(Protocol):
     def put(self, key: str, data: bytes) -> None:  # pragma: no cover - Protocol
         """Записать ``data`` под ключом ``key``. Бросает :class:`StorageError`."""
         ...
+
+
+def fetch_asset(storage: Storage, src: str, max_bytes: int = MAX_IMAGE_BYTES) -> bytes:
+    """Read an asset, retaining compatibility with older storage implementations."""
+    fetch_limited = getattr(storage, "fetch_limited", None)
+    data: bytes
+    if (
+        callable(fetch_limited)
+        and getattr(fetch_limited, "__func__", None) is not Storage.fetch_limited
+    ):
+        data = fetch_limited(src, max_bytes)
+    else:
+        data = storage.fetch(src)
+    if len(data) > max_bytes:
+        raise StorageError(f"asset exceeds {max_bytes} bytes: {src!r}")
+    return data

@@ -4,9 +4,14 @@ from __future__ import annotations
 
 import math
 from typing import Any
+from urllib.parse import quote
 
 type JsonPrimitive = str | int | float | bool | None
 type JsonValue = JsonPrimitive | list[JsonValue] | dict[str, JsonValue]
+
+
+def asset_url(reference: str) -> str:
+    return f"/api/preview/assets/{quote(reference, safe='')}"
 
 
 def copy_json_style(style: dict[Any, Any] | None) -> dict[str, JsonPrimitive] | None:

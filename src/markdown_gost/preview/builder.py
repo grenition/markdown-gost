@@ -5,20 +5,18 @@ import math
 import re
 from collections.abc import Callable
 from dataclasses import dataclass, replace
-from pathlib import Path
+from io import BytesIO
 from typing import Any, Protocol
-from urllib.parse import quote
 
 from docx.shared import Length, Pt
 from PIL import Image as PILImage
-from PIL import UnidentifiedImageError
 
 from markdown_gost.config.schema import CaptionStyle, Config, HeadingLevel, InlineCode
 from markdown_gost.config.units import parse_length, parse_pt
 from markdown_gost.core.ast import nodes as ast
 from markdown_gost.core.parser import parse, walk
 from markdown_gost.core.parser.attrs import parse_size_list
-from markdown_gost.preview_json import JsonPrimitive, JsonValue, copy_json_layout
+from markdown_gost.preview_json import JsonPrimitive, JsonValue, asset_url, copy_json_layout
 from markdown_gost.render.bibliography import BibliographyIndex
 from markdown_gost.render.document_factory import _PAGE_SIZES_PORTRAIT
 from markdown_gost.render.latex_math import EquationError, latex_to_mathml
@@ -26,7 +24,7 @@ from markdown_gost.render.layout_tracker import LayoutTracker
 from markdown_gost.render.numberer import Numberer
 from markdown_gost.render.references import prepare_document
 from markdown_gost.render.render_index import RenderIndex
-from markdown_gost.storage.base import Storage
+from markdown_gost.storage.base import MAX_IMAGE_BYTES, Storage, StorageError
 from markdown_gost.storage.fs import FilesystemStorage
 from markdown_gost.templates import PreviewTemplateContext, render_preview_template
 
@@ -53,7 +51,6 @@ _MAX_LIST_LEVEL = 4
 _DEFAULT_IMAGE_ASPECT_WIDTH = 16
 _DEFAULT_IMAGE_ASPECT_HEIGHT = 9
 _HIERARCHICAL_SEPARATOR = "."
-_ASSET_ROUTE_PREFIX = "/api/preview/assets"
 _DOCX_DEFAULT_PARAGRAPH_SPACE_AFTER = "10pt"
 _TABLE_CELL_PAD_LEFT_DXA = 108
 _TABLE_CELL_PAD_RIGHT_DXA = 108
@@ -144,10 +141,9 @@ def build_preview_model(
 ) -> PreviewDocument:
     """Build the internal preview model without DOCX/PDF/LibreOffice.
 
-    ``storage`` is accepted as part of the public preview-build contract. The
-    model records asset references only and never embeds binary image data; for
-    local filesystem storage it may read image headers to mirror DOCX native
-    sizing.
+    The model stores asset references. Filesystem storage reads image metadata
+    through ``fetch_limited`` for native sizing. Other storage implementations
+    can opt in by setting ``read_preview_image_metadata`` to ``True``.
     """
 
     effective_storage = storage if storage is not None else FilesystemStorage()
@@ -346,7 +342,7 @@ class _PreviewBuilder:
 
     def _image_metadata(self, src: str) -> _ImageMetadata | None:
         if src not in self._image_metadata_cache:
-            self._image_metadata_cache[src] = _read_filesystem_image_metadata(
+            self._image_metadata_cache[src] = _read_image_metadata(
                 self._storage,
                 src,
             )
@@ -1651,7 +1647,7 @@ def _preview_inline(
         return [
             PreviewInline(
                 kind="image",
-                src=_asset_url(node.src),
+                src=asset_url(node.src),
                 asset_path=node.src,
                 alt=node.alt,
                 title=node.title,
@@ -1965,11 +1961,6 @@ def _table_dimensions_from_caption(
     return column_widths, row_heights
 
 
-def _asset_url(path: str) -> str:
-    encoded = quote(path, safe="")
-    return f"{_ASSET_ROUTE_PREFIX}/{encoded}"
-
-
 def _image_aspect_ratio(
     node: ast.Image,
     *,
@@ -2113,20 +2104,23 @@ def _convert_image_length(
     return None
 
 
-def _read_filesystem_image_metadata(
+def _read_image_metadata(
     storage: Storage,
     src: str,
 ) -> _ImageMetadata | None:
-    if not isinstance(storage, FilesystemStorage):
-        return None
-    path = _filesystem_asset_path(storage, src)
-    if path is None:
+    if (
+        not isinstance(storage, FilesystemStorage)
+        and getattr(storage, "read_preview_image_metadata", False) is not True
+    ):
         return None
     try:
-        with PILImage.open(path) as image:
+        data = storage.fetch_limited(src, MAX_IMAGE_BYTES)
+        if len(data) > MAX_IMAGE_BYTES:
+            return None
+        with PILImage.open(BytesIO(data)) as image:
             width_px, height_px = image.size
             dpi = image.info.get("dpi")
-    except (FileNotFoundError, OSError, UnidentifiedImageError, ValueError):
+    except (StorageError, OSError, ValueError):
         return None
     if width_px <= 0 or height_px <= 0:
         return None
@@ -2137,15 +2131,6 @@ def _read_filesystem_image_metadata(
         horizontal_dpi=horizontal_dpi,
         vertical_dpi=vertical_dpi,
     )
-
-
-def _filesystem_asset_path(storage: FilesystemStorage, src: str) -> Path | None:
-    path = Path(src)
-    if path.is_absolute():
-        return path
-    if storage.base_dir is None:
-        return path
-    return storage.base_dir / path
 
 
 def _image_dpi(raw: object) -> tuple[float, float]:

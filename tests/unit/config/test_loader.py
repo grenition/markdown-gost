@@ -21,6 +21,14 @@ class TestPresetLoading:
         with pytest.raises(UnknownPresetError):
             load_config_from_string("preset: nonexistent\n")
 
+    def test_unknown_preset_is_rejected_before_resource_read(self, monkeypatch) -> None:
+        def unexpected_read(*args, **kwargs):
+            pytest.fail("preset resource opened before validating its name")
+
+        monkeypatch.setattr(Path, "read_text", unexpected_read)
+        with pytest.raises(UnknownPresetError):
+            load_config_from_string("preset: nonexistent\n")
+
     def test_missing_preset_field_raises_validation_error(self) -> None:
         with pytest.raises(ValidationError):
             load_config_from_string("font:\n  size: 12pt\n")

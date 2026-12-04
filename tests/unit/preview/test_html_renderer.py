@@ -204,6 +204,26 @@ def test_titlepage_template_is_visible_in_html_before_following_page() -> None:
     assert root.xpath("//section[@data-md2gost-page='2']//text()[contains(., 'Following content')]")
 
 
+def test_titlepage_logo_matches_other_html_assets() -> None:
+    logo = "https://example.com/our logo.png"
+    model = build_preview_model(
+        f'::: {{.template name="titlepage-university"}}\nlogo: {logo}\n:::\n',
+        _config(),
+    )
+
+    root = _parse(render_preview_html(model))
+    assert root.xpath("//header/img/@src") == [
+        "/api/preview/assets/https%3A%2F%2Fexample.com%2Four%20logo.png"
+    ]
+
+    def resolve(asset_path: str) -> str:
+        assert asset_path == logo
+        return '/media/logo.png?size=25&label="university"'
+
+    html = render_preview_html(model, asset_resolver=resolve)
+    assert 'src="/media/logo.png?size=25&amp;label=&quot;university&quot;"' in html
+
+
 def test_titlepage_template_renders_divider_signature_columns_and_bottom_footer() -> None:
     root = _parse(
         render_preview_html(
@@ -231,6 +251,7 @@ def test_titlepage_template_renders_divider_signature_columns_and_bottom_footer(
         "//section[@data-md2gost-page='1']//article[contains(@class, 'md2gost-title-page')]"
     )
     assert title_page
+    assert not title_page[0].xpath(".//img")
     assert root.xpath("//div[contains(@class, 'md2gost-title-page-divider')]")
     signature_labels = root.xpath(
         "//div[contains(@class, 'md2gost-title-page-signature-row')]/span[1]/text()"

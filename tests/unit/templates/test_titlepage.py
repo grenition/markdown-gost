@@ -4,14 +4,21 @@ from __future__ import annotations
 
 import struct
 import zlib
+from io import BytesIO
+from unittest.mock import patch
 
 import pytest
+from click.testing import CliRunner
+from docx import Document
 from docx.shared import Length
 
+from markdown_gost.cli.__main__ import cli
 from markdown_gost.config.loader import load_config_from_string
+from markdown_gost.convert import convert, render_pdf_with_index
 from markdown_gost.render.document_factory import build_document
 from markdown_gost.render.layout_tracker import LayoutTracker
 from markdown_gost.renderable.base import RenderedInfo
+from markdown_gost.storage import NotFoundError, Storage
 from markdown_gost.templates import TemplateContext, render_template
 from markdown_gost.templates.titlepage_university.render import Titlepage
 
@@ -348,3 +355,101 @@ def test_titlepage_without_logo_renders_no_drawing(ctx):
 def test_titlepage_broken_logo_reference_raises(ctx):
     with pytest.raises(ValueError, match="logo not found"):
         _rendered_xml(ctx, {"logo": "/no/such/emblem.png"})
+
+
+@pytest.mark.parametrize("indexed_pdf", [False, True])
+def test_conversion_loads_logo_and_images_from_bounded_storage(config, indexed_pdf):
+    calls = []
+
+    class AssetStorage:
+        def fetch_limited(self, src, max_bytes):
+            calls.append((src, max_bytes))
+            return _png_bytes()
+
+    markdown = (
+        '::: {.template name="titlepage-university"}\n'
+        "logo: https://example.com/emblem.png\n"
+        ":::\n\n"
+        "![Figure](figure.png)\n\n"
+        "An ![inline image](inline.png) in a paragraph.\n"
+    )
+    with patch("urllib.request.urlopen", side_effect=AssertionError("unexpected URL read")):
+        if indexed_pdf:
+            with patch(
+                "markdown_gost.convert.convert_to_pdf", return_value=b"%PDF-1.7\n"
+            ) as to_pdf:
+                result, _ = render_pdf_with_index(markdown, config, storage=AssetStorage())
+            assert result == b"%PDF-1.7\n"
+            result = to_pdf.call_args.args[0]
+        else:
+            result = convert(markdown, config, storage=AssetStorage())
+
+    assert sorted(calls) == [
+        ("figure.png", 16 * 1024 * 1024),
+        ("https://example.com/emblem.png", 5 * 1024 * 1024),
+        ("inline.png", 16 * 1024 * 1024),
+    ]
+    assert len(Document(BytesIO(result)).inline_shapes) == 3
+
+
+def test_titlepage_missing_storage_logo_does_not_read_local_path(ctx, tmp_path):
+    class AssetStorage:
+        def fetch(self, src):
+            raise NotFoundError(src)
+
+    logo = tmp_path / "emblem.png"
+    logo.write_bytes(_png_bytes())
+    ctx = TemplateContext(document=ctx.document, config=ctx.config, storage=AssetStorage())
+
+    with pytest.raises(ValueError, match="logo not found"):
+        _rendered_xml(ctx, {"logo": str(logo)})
+
+
+def test_conversion_supports_legacy_storage(config):
+    class AssetStorage(Storage):
+        def fetch(self, src):
+            assert src == "emblem.png"
+            return _png_bytes()
+
+    result = convert(
+        '::: {.template name="titlepage-university"}\nlogo: emblem.png\n:::\n',
+        config,
+        storage=AssetStorage(),
+    )
+
+    assert len(Document(BytesIO(result)).inline_shapes) == 1
+
+
+def test_cli_preserves_bounded_remote_logos(tmp_path):
+    source = tmp_path / "input.md"
+    logo = "https://example.com/emblem.png"
+    source.write_text(f'::: {{.template name="titlepage-university"}}\nlogo: {logo}\n:::\n')
+
+    with patch("urllib.request.urlopen") as urlopen:
+        response = urlopen.return_value.__enter__.return_value
+        response.read.return_value = _png_bytes()
+        result = CliRunner().invoke(cli, ["convert", str(source)])
+
+    assert result.exit_code == 0, result.output
+    urlopen.assert_called_once_with(logo, timeout=10.0)
+    response.read.assert_called_once_with(5 * 1024 * 1024 + 1)
+    assert len(Document(source.with_suffix(".docx")).inline_shapes) == 1
+
+
+@pytest.mark.parametrize("options", [{}, {"allow_remote_logos": False}])
+def test_conversion_requires_opt_in_for_remote_logos(config, options):
+    reference = "https://example.com/emblem.png"
+    markdown = f'::: {{.template name="titlepage-university"}}\nlogo: {reference}\n:::\n'
+
+    with (
+        patch("urllib.request.urlopen") as urlopen,
+        patch(
+            "markdown_gost.storage.fs.FilesystemStorage.fetch_limited",
+            return_value=_png_bytes(),
+        ) as fetch,
+    ):
+        data = convert(markdown, config, **options)
+
+    urlopen.assert_not_called()
+    fetch.assert_called_once_with(reference, 5 * 1024 * 1024)
+    assert len(Document(BytesIO(data)).inline_shapes) == 1

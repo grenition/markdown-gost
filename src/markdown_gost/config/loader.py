@@ -5,6 +5,7 @@ from typing import Any
 import yaml
 
 from markdown_gost.config.errors import UnknownPresetError
+from markdown_gost.config.presets import available_presets
 from markdown_gost.config.schema import Config
 
 
@@ -21,6 +22,8 @@ def _deep_merge(base: dict[str, Any], overrides: dict[str, Any]) -> dict[str, An
 
 def _load_preset(name: str) -> dict[str, Any]:
     try:
+        if name not in available_presets():
+            raise UnknownPresetError(name)
         text = (
             resources.files("markdown_gost.config.presets")
             .joinpath(f"{name}.yaml")

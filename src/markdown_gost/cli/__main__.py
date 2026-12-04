@@ -183,7 +183,7 @@ def convert_command(
             config.preset,
         )
         data = convert_pipeline(
-            markdown, config, format=resolved_fmt, storage=storage
+            markdown, config, format=resolved_fmt, storage=storage, allow_remote_logos=True
         )
         assert output is not None
         output.write_bytes(data)

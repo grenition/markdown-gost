@@ -17,7 +17,6 @@ from __future__ import annotations
 import io
 import urllib.request
 from collections.abc import Generator
-from pathlib import Path
 from typing import Any
 
 from docx.enum.text import WD_PARAGRAPH_ALIGNMENT
@@ -28,6 +27,9 @@ from markdown_gost.config.schema import Config
 from markdown_gost.render.layout_tracker import LayoutState
 from markdown_gost.renderable._oxml import create_element
 from markdown_gost.renderable.base import Renderable, RenderedInfo, SubRenderable
+from markdown_gost.storage.base import NotFoundError, Storage, StorageError, fetch_asset
+from markdown_gost.storage.fs import FilesystemStorage
+from markdown_gost.templates import TemplateContext
 
 _LOGO_MAX_BYTES = 5 * 1024 * 1024
 _LOGO_TIMEOUT_SECONDS = 10.0
@@ -37,29 +39,27 @@ _DEFAULT_FONT_SIZE: Length = Pt(14)
 _ZERO_LENGTH: Length = Length(0)
 
 
-def _load_logo(reference: object) -> bytes | None:
-    """Load an optional emblem image: local path or http(s) URL.
-
-    A broken explicit reference is an error (it must not silently vanish);
-    an absent/empty ``logo`` simply renders no emblem.
-    """
-
+def _load_logo(
+    reference: object, storage: Storage | None, *, allow_remote: bool
+) -> bytes | None:
     if not reference or not isinstance(reference, str):
         return None
     ref = reference.strip()
     if not ref:
         return None
-    if ref.startswith(("http://", "https://")):
+    if allow_remote and ref.startswith(("http://", "https://")):
         with urllib.request.urlopen(ref, timeout=_LOGO_TIMEOUT_SECONDS) as response:
             data = response.read(_LOGO_MAX_BYTES + 1)
-    else:
-        path = Path(ref)
-        if not path.is_file():
-            raise ValueError(f"logo not found: {ref!r}")
-        data = path.read_bytes()
-    if len(data) > _LOGO_MAX_BYTES:
-        raise ValueError(f"logo exceeds {_LOGO_MAX_BYTES} bytes: {ref!r}")
-    return bytes(data)
+        if len(data) > _LOGO_MAX_BYTES:
+            raise ValueError(f"logo exceeds {_LOGO_MAX_BYTES} bytes: {ref!r}")
+        return bytes(data)
+    try:
+        source = storage if storage is not None else FilesystemStorage()
+        return fetch_asset(source, ref, _LOGO_MAX_BYTES)
+    except NotFoundError as exc:
+        raise ValueError(f"logo not found: {ref!r}") from exc
+    except StorageError as exc:
+        raise ValueError(f"cannot load logo {ref!r}: {exc}") from exc
 
 
 def _add_centered_paragraph(
@@ -104,10 +104,20 @@ def _add_empty_paragraph(
 class Titlepage(Renderable):
     """Титульный лист — рендер по типовой университетской легаси-форме (1:1)."""
 
-    def __init__(self, parent: Any, config: Config, params: dict[str, Any]) -> None:
+    def __init__(
+        self,
+        parent: Any,
+        config: Config,
+        params: dict[str, Any],
+        *,
+        storage: Storage | None = None,
+        allow_remote_logos: bool = False,
+    ) -> None:
         self._parent = parent
         self._config = config
         self._params = params
+        self._storage = storage
+        self._allow_remote_logos = allow_remote_logos
 
     def render(
         self,
@@ -133,7 +143,9 @@ class Titlepage(Renderable):
         logo_p.paragraph_format.first_line_indent = 0
         logo_p.paragraph_format.line_spacing = 1
         run = logo_p.add_run()
-        logo_data = _load_logo(data.get("logo"))
+        logo_data = _load_logo(
+            data.get("logo"), self._storage, allow_remote=self._allow_remote_logos
+        )
         if logo_data is not None:
             run.add_picture(io.BytesIO(logo_data), width=_LOGO_WIDTH)
         elements.append(logo_p)
@@ -401,7 +413,13 @@ class Titlepage(Renderable):
         return paragraphs
 
 
-def render(params: dict[str, Any], parent: Any) -> Renderable:
+def render(params: dict[str, Any], parent: TemplateContext) -> Renderable:
     """Точка входа шаблона; ``parent`` — :class:`TemplateContext`."""
 
-    return Titlepage(parent.document, parent.config, params)
+    return Titlepage(
+        parent.document,
+        parent.config,
+        params,
+        storage=parent.storage,
+        allow_remote_logos=parent.allow_remote_logos,
+    )
