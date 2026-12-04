@@ -10,7 +10,6 @@ from typing import Any, Protocol
 
 from docx.shared import Length, Pt
 from PIL import Image as PILImage
-from PIL import UnidentifiedImageError
 
 from markdown_gost.config.schema import CaptionStyle, Config, HeadingLevel, InlineCode
 from markdown_gost.config.units import parse_length, parse_pt
@@ -25,7 +24,7 @@ from markdown_gost.render.layout_tracker import LayoutTracker
 from markdown_gost.render.numberer import Numberer
 from markdown_gost.render.references import prepare_document
 from markdown_gost.render.render_index import RenderIndex
-from markdown_gost.storage.base import Storage, StorageError, fetch_asset
+from markdown_gost.storage.base import MAX_IMAGE_BYTES, Storage, StorageError
 from markdown_gost.storage.fs import FilesystemStorage
 from markdown_gost.templates import PreviewTemplateContext, render_preview_template
 
@@ -142,10 +141,9 @@ def build_preview_model(
 ) -> PreviewDocument:
     """Build the internal preview model without DOCX/PDF/LibreOffice.
 
-    ``storage`` is accepted as part of the public preview-build contract. The
-    model records asset references only and never embeds binary image data; for
-    local filesystem storage it may read image metadata to mirror DOCX native
-    sizing.
+    The model stores asset references. Filesystem storage reads image metadata
+    through ``fetch_limited`` for native sizing. Other storage implementations
+    can opt in by setting ``read_preview_image_metadata`` to ``True``.
     """
 
     effective_storage = storage if storage is not None else FilesystemStorage()
@@ -344,7 +342,7 @@ class _PreviewBuilder:
 
     def _image_metadata(self, src: str) -> _ImageMetadata | None:
         if src not in self._image_metadata_cache:
-            self._image_metadata_cache[src] = _read_filesystem_image_metadata(
+            self._image_metadata_cache[src] = _read_image_metadata(
                 self._storage,
                 src,
             )
@@ -2106,17 +2104,23 @@ def _convert_image_length(
     return None
 
 
-def _read_filesystem_image_metadata(
+def _read_image_metadata(
     storage: Storage,
     src: str,
 ) -> _ImageMetadata | None:
-    if not isinstance(storage, FilesystemStorage):
+    if (
+        not isinstance(storage, FilesystemStorage)
+        and getattr(storage, "read_preview_image_metadata", False) is not True
+    ):
         return None
     try:
-        with PILImage.open(BytesIO(fetch_asset(storage, src))) as image:
+        data = storage.fetch_limited(src, MAX_IMAGE_BYTES)
+        if len(data) > MAX_IMAGE_BYTES:
+            return None
+        with PILImage.open(BytesIO(data)) as image:
             width_px, height_px = image.size
             dpi = image.info.get("dpi")
-    except (StorageError, OSError, UnidentifiedImageError, ValueError):
+    except (StorageError, OSError, ValueError):
         return None
     if width_px <= 0 or height_px <= 0:
         return None

@@ -1067,6 +1067,40 @@ def test_filesystem_images_use_native_docx_size_metadata(tmp_path: Path) -> None
     assert "base64" not in model.to_json().lower()
 
 
+@pytest.mark.parametrize("with_metadata", [False, True])
+def test_preview_storage_wrapper_can_opt_into_bounded_image_metadata(
+    tmp_path: Path, with_metadata: bool
+) -> None:
+    key = "images/portrait"
+    (tmp_path / "images").mkdir()
+    Image.new("RGB", (80, 120)).save(tmp_path / key, format="PNG")
+    source = FilesystemStorage(base_dir=tmp_path)
+    reads = []
+
+    class ReadOnlyStorage:
+        read_preview_image_metadata = with_metadata
+
+        def fetch_limited(self, src: str, max_bytes: int) -> bytes:
+            reads.append((src, max_bytes))
+            assert src == key
+            return source.fetch_limited(src, max_bytes)
+
+        def fetch(self, src: str) -> bytes:
+            pytest.fail(f"unbounded preview image read: {src}")
+
+    model = build_preview_model(f"![Portrait]({key})\n", _config(), ReadOnlyStorage())
+    image = model.to_dict()["pages"][0]["blocks"][0]["inlines"][0]
+
+    if with_metadata:
+        assert reads == [(key, 16 * 1024 * 1024)]
+        assert image["width"] == {"value": 80.0, "unit": "pt"}
+        assert image["height"] == {"value": 120.0, "unit": "pt"}
+        assert image["aspect_ratio"] == "80 / 120"
+    else:
+        assert reads == []
+        assert image["aspect_ratio"] == "16 / 9"
+
+
 def test_standalone_image_paragraph_gets_numbered_image_block_caption() -> None:
     model = build_preview_model(
         "![Пейзаж](img-landscape.png)\n\n![Портрет](img-portrait.png)\n",
