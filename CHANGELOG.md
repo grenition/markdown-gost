@@ -1,6 +1,17 @@
 # CHANGELOG
 
 
+## v1.1.3 (2026-12-04)
+
+### Bug Fixes
+
+- **docker**: Keep build tooling out of the engine runtime
+  ([#9](https://github.com/grenition/markdown-gost/pull/9),
+  [`b2056b5`](https://github.com/grenition/markdown-gost/commit/b2056b57c86154292cf266b254d39d5eb85f57ea))
+
+Closes #7
+
+
 ## v1.1.2 (2026-12-04)
 
 ### Bug Fixes
