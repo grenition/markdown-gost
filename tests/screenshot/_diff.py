@@ -29,7 +29,7 @@ def diff_pages(expected: Image.Image, actual: Image.Image) -> PageDiffResult:
         return PageDiffResult(0, expected_rgb, actual_rgb, empty_overlay)
 
     mask = diff.convert("L").point(lambda v: 255 if v > 0 else 0)
-    pixels_differ = sum(1 for v in mask.getdata() if v)
+    pixels_differ = mask.histogram()[255]
 
     overlay = expected_rgb.copy()
     red = Image.new("RGB", expected_rgb.size, (255, 0, 0))

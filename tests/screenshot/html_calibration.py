@@ -222,7 +222,7 @@ def _case_dpi(name: str) -> int:
 def _ink_bands(image: Image.Image) -> list[tuple[int, int, int, int]]:
     gray = image.convert("L")
     width, height = gray.size
-    data = list(gray.getdata())
+    data = gray.tobytes()
     threshold = 200
     spans: list[tuple[int, int]] = []
     band_start: int | None = None

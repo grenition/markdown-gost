@@ -52,6 +52,11 @@ commit-msg hook (`make install` enables it) and re-checked by CI on PRs.
 
 ## Releases
 
+`grenition/docs-platform` owns the converter HTTP service. Keep reusable
+conversion and preview behavior in `markdown-gost`. For cross-repo changes,
+link the leaf issues, release the engine first, then update the platform's
+image pin and run its required checks and full-stack E2E suite.
+
 Automated by python-semantic-release on push to main: `feat` → minor,
 `fix`/`perf` → patch, `feat!` or a `BREAKING CHANGE` footer → major
 (even at 0.x). Versions are stamped into `pyproject.toml` and
