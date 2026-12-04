@@ -1,6 +1,25 @@
 # CHANGELOG
 
 
+## v1.1.2 (2026-12-04)
+
+### Bug Fixes
+
+- **render**: Respect asset storage during template rendering
+  ([#4](https://github.com/grenition/markdown-gost/pull/4),
+  [`6eda20d`](https://github.com/grenition/markdown-gost/commit/6eda20d4f2f140252d9258efe36a513168901e44))
+
+Closes #3
+
+### Continuous Integration
+
+- Audit runtime dependencies and limit release privileges
+  ([#6](https://github.com/grenition/markdown-gost/pull/6),
+  [`6902729`](https://github.com/grenition/markdown-gost/commit/69027295dc0882d76d97a2aa3775ab1a8eb1c3d6))
+
+Closes #5
+
+
 ## v1.1.1 (2026-12-04)
 
 ### Bug Fixes
