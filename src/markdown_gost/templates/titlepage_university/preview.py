@@ -10,18 +10,30 @@ from markdown_gost.templates import PreviewTemplateContext
 
 def render_preview(params: dict[str, Any], context: PreviewTemplateContext) -> None:
     """Emit one semantic title-page block and reserve its preview page."""
+    logo = _value(params, "logo")
+    logo_url = asset_url(logo) if logo else None
+    inlines = []
+    if logo:
+        inlines.append(
+            {
+                "kind": "image",
+                "src": logo_url,
+                "asset_path": logo,
+                "width": {"value": 2.5, "unit": "cm"},
+            }
+        )
 
     context.add_block(
         "title_page",
         "",
         style={"page_break_before": True},
-        layout=_title_page_layout(params),
+        inlines=inlines,
+        layout=_title_page_layout(params, logo_url),
     )
     context.add_page_break()
 
 
-def _title_page_layout(params: dict[str, Any]) -> dict[str, Any]:
-    logo = _value(params, "logo")
+def _title_page_layout(params: dict[str, Any], logo_url: str | None) -> dict[str, Any]:
     return {
         "header": _header_items(params),
         "organization": _text_items(params, "institute", "department"),
@@ -32,8 +44,8 @@ def _title_page_layout(params: dict[str, Any]) -> dict[str, Any]:
             for value in (_value(params, "city"), _value(params, "year"))
             if value
         ),
-        "logo_url": asset_url(logo) if logo else None,
-        "logo_omitted": not logo,
+        "logo_url": logo_url,
+        "logo_omitted": logo_url is None,
     }
 
 

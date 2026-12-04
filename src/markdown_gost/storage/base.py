@@ -73,7 +73,14 @@ class Storage(Protocol):
 def fetch_asset(storage: Storage, src: str, max_bytes: int = MAX_IMAGE_BYTES) -> bytes:
     """Read an asset, retaining compatibility with older storage implementations."""
     fetch_limited = getattr(storage, "fetch_limited", None)
-    data: bytes = fetch_limited(src, max_bytes) if callable(fetch_limited) else storage.fetch(src)
+    data: bytes
+    if (
+        callable(fetch_limited)
+        and getattr(fetch_limited, "__func__", None) is not Storage.fetch_limited
+    ):
+        data = fetch_limited(src, max_bytes)
+    else:
+        data = storage.fetch(src)
     if len(data) > max_bytes:
         raise StorageError(f"asset exceeds {max_bytes} bytes: {src!r}")
     return data

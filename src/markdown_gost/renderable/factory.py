@@ -46,7 +46,7 @@ class RenderableFactory:
         self._config = config
         self._numberer = numberer
         self._storage: Storage = storage if storage is not None else FilesystemStorage()
-        self._allow_remote_logos = storage is None or allow_remote_logos
+        self._allow_remote_logos = allow_remote_logos
         # Полный AST документа — нужен шаблонам, которым важен глобальный план
         # (например, ``content`` сканирует все ``ast.Heading`` заранее, чтобы
         # зарезервировать высоту под TOC). Заполняется в ``create_all``.

@@ -135,7 +135,7 @@ def _render_block(
         alias = f'    <span id="{_id(block.anchor)}"></span>\n'
         return alias + _render_block(replace(block, anchor=None), styles, asset_resolver)
     if block.kind == "title_page":
-        return _render_title_page_block(block)
+        return _render_title_page_block(block, asset_resolver)
     if block.kind == "toc":
         return _render_toc_block(block, styles)
     if block.kind == "paragraph":
@@ -204,8 +204,12 @@ def _render_block(
     return _render_unsupported_block(block)
 
 
-def _render_title_page_block(block: PreviewBlock) -> str:
+def _render_title_page_block(block: PreviewBlock, asset_resolver: AssetResolver | None) -> str:
     layout = block.layout or {}
+    logo = next((inline for inline in block.inlines if inline.kind == "image"), None)
+    logo_html = ""
+    if logo is not None:
+        logo_html = _render_image_inline(logo, block=True, asset_resolver=asset_resolver) + "\n"
     header = "\n".join(
         _render_title_page_item(item, "md2gost-title-page-header-line")
         for item in _layout_items(layout, "header")
@@ -230,6 +234,7 @@ def _render_title_page_block(block: PreviewBlock) -> str:
         f'    <article id="{_id(block.id)}" '
         'class="md2gost-block md2gost-title-page">\n'
         '      <header class="md2gost-title-page-header">\n'
+        f"{logo_html}"
         f"{header}\n"
         "      </header>\n"
         '      <div class="md2gost-title-page-divider" aria-hidden="true"></div>\n'

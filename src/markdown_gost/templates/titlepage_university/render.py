@@ -47,7 +47,7 @@ def _load_logo(
     ref = reference.strip()
     if not ref:
         return None
-    if (storage is None or allow_remote) and ref.startswith(("http://", "https://")):
+    if allow_remote and ref.startswith(("http://", "https://")):
         with urllib.request.urlopen(ref, timeout=_LOGO_TIMEOUT_SECONDS) as response:
             data = response.read(_LOGO_MAX_BYTES + 1)
         if len(data) > _LOGO_MAX_BYTES:
