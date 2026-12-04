@@ -28,7 +28,7 @@ Fonts for accurate pagination:
 Docker image with LibreOffice, unoserver, pandoc and fonts included:
 
 ```bash
-docker run --rm -v "$PWD":/work -w /work ghcr.io/grenition/markdown-gost:0.2.2 \
+docker run --rm -v "$PWD":/work -w /work ghcr.io/grenition/markdown-gost:1.1.0 \
   convert paper.md -o paper.docx
 ```
 
