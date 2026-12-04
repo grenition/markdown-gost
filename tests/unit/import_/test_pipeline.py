@@ -11,19 +11,24 @@ from __future__ import annotations
 import hashlib
 import re
 import zipfile
+from dataclasses import replace
 from pathlib import Path
 from unittest import mock
 
 import pytest
+from docx import Document
+from docx.enum.style import WD_STYLE_TYPE
 
 from markdown_gost.import_ import (
     ImageRef,
     ImportContext,
+    ImportLimitError,
     ImportResult,
     import_docx,
     import_file,
     import_pdf,
 )
+from markdown_gost.import_.listing_detector import scan_monospace_paragraphs
 from markdown_gost.import_.pandoc_runner import PandocError
 from markdown_gost.output.pdf_writer import UnoserverError
 from markdown_gost.storage import FilesystemStorage
@@ -45,7 +50,7 @@ def _ctx(tmp_path: Path) -> ImportContext:
 
 def test_import_docx_routes_images_through_local_handler(tmp_path: Path) -> None:
     docx = tmp_path / "in.docx"
-    docx.write_bytes(b"PK\x03\x04")
+    _write_docx(docx)
 
     def fake_run(self: object, docx_path: Path, media_dir: Path) -> str:
         media_sub = media_dir / "media"
@@ -83,7 +88,7 @@ def test_import_docx_routes_images_through_local_handler(tmp_path: Path) -> None
 
 def test_import_docx_routes_images_through_storage(tmp_path: Path) -> None:
     docx = tmp_path / "in.docx"
-    docx.write_bytes(b"PK\x03\x04")
+    _write_docx(docx)
 
     storage_root = tmp_path / "bucket"
     ctx = ImportContext(
@@ -111,7 +116,7 @@ def test_import_docx_routes_images_through_storage(tmp_path: Path) -> None:
 
 def test_import_docx_handles_no_images(tmp_path: Path) -> None:
     docx = tmp_path / "in.docx"
-    docx.write_bytes(b"PK\x03\x04")
+    _write_docx(docx)
 
     def fake_run(self: object, docx_path: Path, media_dir: Path) -> str:
         return "plain text\n"
@@ -129,7 +134,7 @@ def test_import_docx_handles_no_images(tmp_path: Path) -> None:
 
 def test_import_docx_dangling_path_falls_back(tmp_path: Path) -> None:
     docx = tmp_path / "in.docx"
-    docx.write_bytes(b"PK\x03\x04")
+    _write_docx(docx)
 
     def fake_run(self: object, docx_path: Path, media_dir: Path) -> str:
         # pandoc references a file it didn't actually write.
@@ -151,7 +156,7 @@ def test_import_docx_place_failures_emit_placeholders(tmp_path: Path) -> None:
     """T047: when ImageHandler.place raises, the URL must not leak as raw
     pandoc path or `<img>` tag — emit a placeholder and bump the fallback."""
     docx = tmp_path / "in.docx"
-    docx.write_bytes(b"PK\x03\x04")
+    _write_docx(docx)
 
     def fake_run(self: object, docx_path: Path, media_dir: Path) -> str:
         media_sub = media_dir / "media"
@@ -214,7 +219,7 @@ def test_import_docx_place_failures_emit_placeholders(tmp_path: Path) -> None:
 def test_import_docx_html_img_dangling_emits_placeholder(tmp_path: Path) -> None:
     """T047: raw `<img>` referencing a missing file must not leak either."""
     docx = tmp_path / "in.docx"
-    docx.write_bytes(b"PK\x03\x04")
+    _write_docx(docx)
 
     def fake_run(self: object, docx_path: Path, media_dir: Path) -> str:
         # pandoc emits raw <img> for sized images but never wrote the file.
@@ -236,7 +241,7 @@ def test_import_docx_html_img_dangling_emits_placeholder(tmp_path: Path) -> None
 
 def test_import_docx_same_path_referenced_twice(tmp_path: Path) -> None:
     docx = tmp_path / "in.docx"
-    docx.write_bytes(b"PK\x03\x04")
+    _write_docx(docx)
 
     def fake_run(self: object, docx_path: Path, media_dir: Path) -> str:
         media_sub = media_dir / "media"
@@ -260,7 +265,7 @@ def test_import_docx_dedupes_identical_bytes_at_different_paths(
 ) -> None:
     """Two distinct pandoc paths sharing the same bytes collapse to one id."""
     docx = tmp_path / "in.docx"
-    docx.write_bytes(b"PK\x03\x04")
+    _write_docx(docx)
 
     def fake_run(self: object, docx_path: Path, media_dir: Path) -> str:
         media_sub = media_dir / "media"
@@ -286,7 +291,7 @@ def test_import_docx_rejects_missing_file(tmp_path: Path) -> None:
 
 def test_import_docx_propagates_pandoc_error(tmp_path: Path) -> None:
     docx = tmp_path / "in.docx"
-    docx.write_bytes(b"PK\x03\x04")
+    _write_docx(docx)
 
     def fake_run(self: object, docx_path: Path, media_dir: Path) -> str:
         raise PandocError("boom")
@@ -305,7 +310,7 @@ def _stub_pdf_to_docx(markdown_after_pandoc: str):
     """Helper: build a (pdf→docx, pandoc.run) pair that fakes the prepass.
 
     Returns the two patch targets so the call site can use them in one
-    ``mock.patch`` stack. The prepass writes a zero-byte docx into a tmp dir
+    ``mock.patch`` stack. The prepass writes a DOCX into a tmp dir
     we own; pandoc's ``run`` is monkey-patched to return the chosen markdown.
     """
 
@@ -314,7 +319,7 @@ def _stub_pdf_to_docx(markdown_after_pandoc: str):
 
         tmp_dir = Path(tempfile.mkdtemp(prefix="md2gost-test-prepass-"))
         out = tmp_dir / f"{pdf_path.stem}.docx"
-        out.write_bytes(b"PK\x03\x04")
+        _write_docx(out)
         return out
 
     def fake_run(self: object, docx_path: Path, media_dir: Path) -> str:
@@ -434,7 +439,7 @@ def test_import_pdf_cleans_up_tmp_docx_on_success(tmp_path: Path) -> None:
 
         tmp_dir = Path(tempfile.mkdtemp(prefix="md2gost-test-prepass-"))
         out = tmp_dir / "x.docx"
-        out.write_bytes(b"PK\x03\x04")
+        _write_docx(out)
         captured["tmp_dir"] = tmp_dir
         return out
 
@@ -460,7 +465,7 @@ def test_import_pdf_cleans_up_tmp_docx_on_error(tmp_path: Path) -> None:
 
         tmp_dir = Path(tempfile.mkdtemp(prefix="md2gost-test-prepass-"))
         out = tmp_dir / "x.docx"
-        out.write_bytes(b"PK\x03\x04")
+        _write_docx(out)
         captured["tmp_dir"] = tmp_dir
         return out
 
@@ -498,7 +503,7 @@ def test_import_pdf_rejects_missing_file(tmp_path: Path) -> None:
 
 def test_import_file_dispatches_by_extension_docx(tmp_path: Path) -> None:
     docx = tmp_path / "in.docx"
-    docx.write_bytes(b"PK\x03\x04")
+    _write_docx(docx)
 
     fake_run = lambda self, docx_path, media_dir: "# X\n\nbody\n"  # noqa: E731
 
@@ -546,3 +551,154 @@ def test_import_file_rejects_unsupported_extension(tmp_path: Path) -> None:
 def test_import_file_rejects_missing_file(tmp_path: Path) -> None:
     with pytest.raises(FileNotFoundError):
         import_file(tmp_path / "nope.docx", _ctx(tmp_path))
+
+
+def _write_docx(path: Path) -> None:
+    document = Document()
+    document.add_paragraph("Ordinary import document")
+    document.save(path)
+
+
+@pytest.mark.parametrize(
+    ("limit", "error"),
+    [
+        ("max_archive_bytes", "DOCX archive bytes"),
+        ("max_entries", "DOCX ZIP entries"),
+        ("max_member_bytes", "DOCX member bytes"),
+        ("max_expanded_bytes", "DOCX expanded bytes"),
+    ],
+)
+def test_import_docx_checks_limits_before_parsing(tmp_path: Path, limit: str, error: str) -> None:
+    docx = tmp_path / "in.docx"
+    _write_docx(docx)
+    ctx = _ctx(tmp_path)
+    ctx.limits = replace(ctx.limits, **{limit: 1})
+
+    with (
+        mock.patch("markdown_gost.import_.pipeline.scan_monospace_paragraphs") as scan,
+        mock.patch("markdown_gost.import_.pipeline.prepare_pandoc_input") as rewrite,
+        mock.patch("markdown_gost.import_.pandoc_runner.PandocRunner.run") as pandoc,
+        pytest.raises(ImportLimitError, match=error),
+    ):
+        import_docx(docx, ctx)
+
+    scan.assert_not_called()
+    rewrite.assert_not_called()
+    pandoc.assert_not_called()
+
+
+def test_import_pdf_checks_docx_intermediate_and_cleans_up(tmp_path: Path) -> None:
+    pdf = tmp_path / "in.pdf"
+    pdf.write_bytes(b"%PDF-1.7\nfake\n")
+    prepass_dir = tmp_path / "prepass"
+    prepass_dir.mkdir()
+    docx = prepass_dir / "in.docx"
+    _write_docx(docx)
+    ctx = _ctx(tmp_path)
+    ctx.limits = replace(ctx.limits, max_entries=1)
+
+    with (
+        mock.patch("markdown_gost.import_.pipeline.pdf_to_docx", return_value=docx),
+        mock.patch("markdown_gost.import_.pipeline.scan_monospace_paragraphs") as scan,
+        mock.patch("markdown_gost.import_.pandoc_runner.PandocRunner.run") as pandoc,
+        pytest.raises(ImportLimitError, match="DOCX ZIP entries"),
+    ):
+        import_pdf(pdf, ctx)
+
+    scan.assert_not_called()
+    pandoc.assert_not_called()
+    assert not prepass_dir.exists()
+
+
+def test_import_docx_checks_media_before_placing_images(tmp_path: Path) -> None:
+    docx = tmp_path / "in.docx"
+    _write_docx(docx)
+    ctx = _ctx(tmp_path)
+    ctx.limits = replace(ctx.limits, max_media_bytes=5)
+
+    def fake_run(self: object, docx_path: Path, media_dir: Path) -> str:
+        media_dir.mkdir()
+        (media_dir / "one.png").write_bytes(b"one")
+        (media_dir / "two.png").write_bytes(b"two")
+        return "![](one.png)\n![](two.png)\n"
+
+    with (
+        mock.patch("markdown_gost.import_.pandoc_runner.PandocRunner.run", new=fake_run),
+        pytest.raises(ImportLimitError, match="Pandoc media bytes"),
+    ):
+        import_docx(docx, ctx)
+
+    assert ctx.images_dir is not None
+    assert not ctx.images_dir.exists()
+
+
+def test_import_docx_parses_checked_copy_and_preserves_semantics(tmp_path: Path) -> None:
+    source = tmp_path / "in.docx"
+    document = Document()
+    document.styles.add_style("MD2GOST Structural Heading", WD_STYLE_TYPE.PARAGRAPH)
+    document.add_paragraph("Section title", style="MD2GOST Structural Heading")
+    document.save(source)
+    original = source.read_bytes()
+
+    def fake_run(self: object, docx_path: Path, media_dir: Path) -> str:
+        assert docx_path != source
+        with zipfile.ZipFile(docx_path) as rewritten, zipfile.ZipFile(source) as source_zip:
+            assert b'w:val="heading 1"' in rewritten.read("word/styles.xml")
+            assert rewritten.read("word/theme/theme1.xml") == source_zip.read(
+                "word/theme/theme1.xml"
+            )
+        return "# Section title\n"
+
+    with (
+        mock.patch(
+            "markdown_gost.import_.pipeline.scan_monospace_paragraphs",
+            wraps=scan_monospace_paragraphs,
+        ) as scan,
+        mock.patch("markdown_gost.import_.pandoc_runner.PandocRunner.run", new=fake_run),
+    ):
+        result = import_docx(source, _ctx(tmp_path))
+
+    assert scan.call_args.args[0] != source
+    assert result.markdown == "# Section title\n"
+    assert source.read_bytes() == original
+
+
+def test_import_docx_checks_entry_count_before_loading_zip_index(tmp_path: Path) -> None:
+    source = tmp_path / "in.docx"
+    _write_docx(source)
+    ctx = _ctx(tmp_path)
+    ctx.limits = replace(ctx.limits, max_entries=1)
+    with (
+        mock.patch("markdown_gost.import_.docx_archive.ZipFile") as open_archive,
+        pytest.raises(ImportLimitError, match="DOCX ZIP entries"),
+    ):
+        import_docx(source, ctx)
+    open_archive.assert_not_called()
+
+
+def test_import_docx_accepts_zip64_with_archive_comment(tmp_path: Path) -> None:
+    source = tmp_path / "in.docx"
+    with mock.patch("zipfile.ZIP_FILECOUNT_LIMIT", 1):
+        _write_docx(source)
+        with zipfile.ZipFile(source, "a") as archive:
+            archive.comment = b"Ordinary DOCX archive comment"
+
+    with mock.patch("markdown_gost.import_.pandoc_runner.PandocRunner.run", return_value="Text\n"):
+        result = import_docx(source, _ctx(tmp_path))
+
+    assert result.markdown == "Text\n"
+    assert result.fallbacks.get("listing", 0) == 0
+
+
+def test_import_docx_checks_final_markdown_size(tmp_path: Path) -> None:
+    source = tmp_path / "in.docx"
+    _write_docx(source)
+    ctx = _ctx(tmp_path)
+    ctx.limits = replace(ctx.limits, max_markdown_bytes=9)
+
+    with (
+        mock.patch("markdown_gost.import_.pandoc_runner.PandocRunner.run", return_value="x"),
+        mock.patch("markdown_gost.import_.pipeline.postprocess", return_value=("ёжик!\n", {})),
+        pytest.raises(ImportLimitError, match="Final Markdown bytes"),
+    ):
+        import_docx(source, ctx)

@@ -20,7 +20,9 @@ import xml.etree.ElementTree as ET
 import zipfile
 from pathlib import Path
 
+from .docx_archive import normalize_docx
 from .image_handler import ImageHandler, LocalImageHandler, StorageImageHandler
+from .limits import ImportLimits, check_limit
 from .listing_detector import scan_monospace_paragraphs
 from .metrics import IMPORT_DURATION, IMPORT_FALLBACK_TOTAL
 from .pandoc_runner import PandocRunner
@@ -52,37 +54,49 @@ def import_docx(docx_path: Path, ctx: ImportContext) -> ImportResult:
     Raises :class:`FileNotFoundError` if ``docx_path`` does not exist,
     :class:`PandocError` if the pandoc invocation fails.
     """
+    return _import_docx(docx_path, ctx)
+
+
+def _import_docx(
+    docx_path: Path, ctx: ImportContext, *, recover_pdf_text: bool = False
+) -> ImportResult:
     if not docx_path.is_file():
         raise FileNotFoundError(docx_path)
-
-    scan_fallbacks: dict[str, int] = {}
-    try:
-        ctx.metadata["monospace_ranges"] = scan_monospace_paragraphs(docx_path)
-    except Exception:
-        # Best-effort: if the docx is malformed enough that python-docx cannot
-        # open it but pandoc can still read it, we skip listing detection
-        # rather than aborting the whole import.
-        ctx.metadata["monospace_ranges"] = []
-        IMPORT_FALLBACK_TOTAL.labels(stage=_LISTING_STAGE).inc()
-        scan_fallbacks[_LISTING_STAGE] = 1
 
     with (
         IMPORT_DURATION.labels(format="docx").time(),
         tempfile.TemporaryDirectory(prefix="markdown-gost-import-") as workdir,
     ):
-        media_dir = Path(workdir) / "media"
-        pandoc_input = prepare_pandoc_input(docx_path, Path(workdir) / "semantic.docx")
-        raw_markdown = PandocRunner().run(pandoc_input, media_dir)
+        work_path = Path(workdir)
+        checked_docx = work_path / "checked.docx"
+        normalize_docx(docx_path, checked_docx, ctx.limits)
+
+        scan_fallbacks: dict[str, int] = {}
+        try:
+            ctx.metadata["monospace_ranges"] = scan_monospace_paragraphs(checked_docx)
+        except Exception:
+            ctx.metadata["monospace_ranges"] = []
+            IMPORT_FALLBACK_TOTAL.labels(stage=_LISTING_STAGE).inc()
+            scan_fallbacks[_LISTING_STAGE] = 1
+
+        media_dir = work_path / "media"
+        pandoc_input = prepare_pandoc_input(checked_docx, work_path / "semantic.docx", ctx.limits)
+        raw_markdown = PandocRunner(limits=ctx.limits).run(pandoc_input, media_dir)
         rewritten, images, fallbacks = _process_images(raw_markdown, media_dir, ctx)
 
-    for stage, count in scan_fallbacks.items():
-        fallbacks[stage] = fallbacks.get(stage, 0) + count
+        markdown, post_fallbacks = postprocess(
+            rewritten, monospace_ranges=ctx.metadata.get("monospace_ranges")
+        )
+        if recover_pdf_text and _looks_empty(markdown):
+            recovered = _recover_pdf_prepass_markdown(checked_docx)
+            if recovered:
+                markdown = recovered
+                _LOGGER.info("pdf prepass markdown recovered from docx XML")
+        check_limit("Final Markdown bytes", len(markdown.encode()), ctx.limits.max_markdown_bytes)
 
-    markdown, post_fallbacks = postprocess(
-        rewritten, monospace_ranges=ctx.metadata.get("monospace_ranges")
-    )
-    for stage, count in post_fallbacks.items():
-        fallbacks[stage] = fallbacks.get(stage, 0) + count
+    for stage_fallbacks in (scan_fallbacks, post_fallbacks):
+        for stage, count in stage_fallbacks.items():
+            fallbacks[stage] = fallbacks.get(stage, 0) + count
 
     return ImportResult(markdown=markdown, images=images, fallbacks=fallbacks)
 
@@ -103,11 +117,14 @@ def _process_images(
     ``<img …/>`` tags in the result. The fallback counter is bumped once
     per failed reference.
     """
+    media_paths = _checked_media_paths(media_dir, ctx.limits)
     refs_in_order = _collect_image_refs(raw_markdown)
     if not refs_in_order:
         return raw_markdown, [], {}
 
-    by_basename = _index_media(media_dir)
+    by_basename: dict[str, Path] = {}
+    for path in reversed(sorted(media_paths)):
+        by_basename[path.name] = path
     handler = _build_handler(ctx)
 
     fallbacks: dict[str, int] = {}
@@ -127,7 +144,7 @@ def _process_images(
     for pandoc_path in refs_in_order:
         if pandoc_path in rewrite or pandoc_path in placeholders:
             continue
-        src = _resolve_media(pandoc_path, media_dir, by_basename)
+        src = _resolve_media(pandoc_path, media_dir, media_paths, by_basename)
         if src is None or handler is None:
             _mark_failed(pandoc_path)
             continue
@@ -173,24 +190,25 @@ def _collect_image_refs(markdown: str) -> list[str]:
     return ordered
 
 
-def _index_media(media_dir: Path) -> dict[str, Path]:
-    """Map basename → first file found under ``media_dir`` with that name."""
-    if not media_dir.is_dir():
-        return {}
-    index: dict[str, Path] = {}
-    for path in sorted(media_dir.rglob("*")):
-        if path.is_file() and path.name not in index:
-            index[path.name] = path
-    return index
+def _checked_media_paths(media_dir: Path, limits: ImportLimits) -> set[Path]:
+    paths: set[Path] = set()
+    total_bytes = 0
+    for count, path in enumerate(media_dir.rglob("*"), start=1):
+        check_limit("Pandoc media entries", count, limits.max_entries)
+        if path.is_symlink() or not path.is_file():
+            continue
+        total_bytes += path.stat().st_size
+        check_limit("Pandoc media bytes", total_bytes, limits.max_media_bytes)
+        paths.add(path.resolve())
+    return paths
 
 
-def _resolve_media(pandoc_path: str, media_dir: Path, by_basename: dict[str, Path]) -> Path | None:
-    candidate = Path(pandoc_path)
-    if candidate.is_file():
+def _resolve_media(
+    pandoc_path: str, media_dir: Path, media_paths: set[Path], by_basename: dict[str, Path]
+) -> Path | None:
+    candidate = (media_dir / pandoc_path).resolve()
+    if candidate in media_paths:
         return candidate
-    joined = media_dir / pandoc_path
-    if joined.is_file():
-        return joined
     return by_basename.get(candidate.name)
 
 
@@ -259,15 +277,7 @@ def import_pdf(pdf_path: Path, ctx: ImportContext) -> ImportResult:
         tmp_docx = pdf_to_docx(pdf_path)
         tmp_dir = tmp_docx.parent
         try:
-            result = import_docx(tmp_docx, ctx)
-            if _looks_empty(result.markdown):
-                recovered = _recover_pdf_prepass_markdown(tmp_docx)
-                if not _looks_empty(recovered):
-                    result.markdown = recovered
-                    _LOGGER.info(
-                        "pdf prepass markdown recovered from docx XML for %s",
-                        pdf_path,
-                    )
+            result = _import_docx(tmp_docx, ctx, recover_pdf_text=True)
         finally:
             shutil.rmtree(tmp_dir, ignore_errors=True)
 

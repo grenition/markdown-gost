@@ -8,20 +8,21 @@ The author's source file is never modified.
 from __future__ import annotations
 
 import re
-from copy import deepcopy
 from pathlib import Path
-from zipfile import ZipFile, is_zipfile
+from shutil import copyfileobj
+from typing import IO
+from zipfile import ZIP_DEFLATED, ZipFile
 
 from lxml import etree
+
+from .limits import ImportLimits, check_limit
 
 _W = "http://schemas.openxmlformats.org/wordprocessingml/2006/main"
 _M = "http://schemas.openxmlformats.org/officeDocument/2006/math"
 _NS = {"w": _W, "m": _M}
 
 
-def prepare_pandoc_input(source: Path, target: Path) -> Path:
-    if not is_zipfile(source):
-        return source
+def prepare_pandoc_input(source: Path, target: Path, limits: ImportLimits) -> Path:
     with ZipFile(source) as archive:
         if not {"word/document.xml", "word/styles.xml"} <= set(archive.namelist()):
             return source
@@ -53,20 +54,42 @@ def prepare_pandoc_input(source: Path, target: Path) -> Path:
             for formula in math:
                 paragraph = etree.Element(f"{{{_W}}}p")
                 display = etree.SubElement(paragraph, f"{{{_M}}}oMathPara")
-                display.append(deepcopy(formula))
+                display.append(formula)
                 parent.insert(position, paragraph)
                 position += 1
             parent.remove(table)
             changed = True
         if not changed:
             return source
-        with ZipFile(target, "w") as output:
+        rewritten = {"word/document.xml": document, "word/styles.xml": styles}
+        expanded_bytes = sum(
+            member.file_size for member in archive.infolist() if member.filename not in rewritten
+        )
+        with ZipFile(target, "w", ZIP_DEFLATED, compresslevel=1) as output:
             for member in archive.infolist():
-                if member.filename == "word/document.xml":
-                    data = etree.tostring(document, xml_declaration=True, encoding="UTF-8")
-                elif member.filename == "word/styles.xml":
-                    data = etree.tostring(styles, xml_declaration=True, encoding="UTF-8")
-                else:
-                    data = archive.read(member.filename)
-                output.writestr(member, data)
+                with output.open(member.filename, "w") as outgoing:
+                    xml = rewritten.get(member.filename)
+                    if xml is None:
+                        with archive.open(member) as incoming:
+                            copyfileobj(incoming, outgoing, length=64 * 1024)
+                    else:
+                        writer = _XmlWriter(outgoing, limits, expanded_bytes)
+                        etree.ElementTree(xml).write(writer, xml_declaration=True, encoding="UTF-8")
+                        expanded_bytes += writer.size
     return target
+
+
+class _XmlWriter:
+    def __init__(self, stream: IO[bytes], limits: ImportLimits, expanded_bytes: int) -> None:
+        self.stream = stream
+        self.limits = limits
+        self.expanded_bytes = expanded_bytes
+        self.size = 0
+
+    def write(self, data: bytes) -> None:
+        self.size += len(data)
+        check_limit("DOCX member bytes", self.size, self.limits.max_member_bytes)
+        check_limit(
+            "DOCX expanded bytes", self.expanded_bytes + self.size, self.limits.max_expanded_bytes
+        )
+        self.stream.write(data)

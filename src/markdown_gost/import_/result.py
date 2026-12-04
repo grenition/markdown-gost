@@ -11,6 +11,8 @@ from typing import Any
 
 from markdown_gost.storage import Storage
 
+from .limits import ImportLimits
+
 
 @dataclass(frozen=True)
 class ImageRef:
@@ -59,3 +61,4 @@ class ImportContext:
     images_prefix: str | None = None
     images_dir: Path | None = None
     metadata: dict[str, Any] = field(default_factory=dict)
+    limits: ImportLimits = field(default_factory=ImportLimits)
