@@ -4,14 +4,21 @@ from __future__ import annotations
 
 import struct
 import zlib
+from io import BytesIO
+from unittest.mock import patch
 
 import pytest
+from click.testing import CliRunner
+from docx import Document
 from docx.shared import Length
 
+from markdown_gost.cli.__main__ import cli
 from markdown_gost.config.loader import load_config_from_string
+from markdown_gost.convert import convert
 from markdown_gost.render.document_factory import build_document
 from markdown_gost.render.layout_tracker import LayoutTracker
 from markdown_gost.renderable.base import RenderedInfo
+from markdown_gost.storage import NotFoundError
 from markdown_gost.templates import TemplateContext, render_template
 from markdown_gost.templates.titlepage_university.render import Titlepage
 
@@ -348,3 +355,74 @@ def test_titlepage_without_logo_renders_no_drawing(ctx):
 def test_titlepage_broken_logo_reference_raises(ctx):
     with pytest.raises(ValueError, match="logo not found"):
         _rendered_xml(ctx, {"logo": "/no/such/emblem.png"})
+
+
+def test_conversion_loads_logo_and_images_from_bounded_storage(config):
+    calls = []
+
+    class AssetStorage:
+        def fetch_limited(self, src, max_bytes):
+            calls.append((src, max_bytes))
+            return _png_bytes()
+
+    with patch("urllib.request.urlopen", side_effect=AssertionError("unexpected URL read")):
+        result = convert(
+            '::: {.template name="titlepage-university"}\n'
+            "logo: https://example.com/emblem.png\n"
+            ":::\n\n"
+            "![Figure](figure.png)\n\n"
+            "An ![inline image](inline.png) in a paragraph.\n",
+            config,
+            storage=AssetStorage(),
+        )
+
+    assert sorted(calls) == [
+        ("figure.png", 16 * 1024 * 1024),
+        ("https://example.com/emblem.png", 5 * 1024 * 1024),
+        ("inline.png", 16 * 1024 * 1024),
+    ]
+    assert len(Document(BytesIO(result)).inline_shapes) == 3
+
+
+def test_titlepage_missing_storage_logo_does_not_read_local_path(ctx, tmp_path):
+    class AssetStorage:
+        def fetch(self, src):
+            raise NotFoundError(src)
+
+    logo = tmp_path / "emblem.png"
+    logo.write_bytes(_png_bytes())
+    ctx = TemplateContext(document=ctx.document, config=ctx.config, storage=AssetStorage())
+
+    with pytest.raises(ValueError, match="logo not found"):
+        _rendered_xml(ctx, {"logo": str(logo)})
+
+
+def test_conversion_supports_legacy_storage(config):
+    class AssetStorage:
+        def fetch(self, src):
+            assert src == "emblem.png"
+            return _png_bytes()
+
+    result = convert(
+        '::: {.template name="titlepage-university"}\nlogo: emblem.png\n:::\n',
+        config,
+        storage=AssetStorage(),
+    )
+
+    assert len(Document(BytesIO(result)).inline_shapes) == 1
+
+
+def test_cli_preserves_bounded_remote_logos(tmp_path):
+    source = tmp_path / "input.md"
+    logo = "https://example.com/emblem.png"
+    source.write_text(f'::: {{.template name="titlepage-university"}}\nlogo: {logo}\n:::\n')
+
+    with patch("urllib.request.urlopen") as urlopen:
+        response = urlopen.return_value.__enter__.return_value
+        response.read.return_value = _png_bytes()
+        result = CliRunner().invoke(cli, ["convert", str(source)])
+
+    assert result.exit_code == 0, result.output
+    urlopen.assert_called_once_with(logo, timeout=10.0)
+    response.read.assert_called_once_with(5 * 1024 * 1024 + 1)
+    assert len(Document(source.with_suffix(".docx")).inline_shapes) == 1

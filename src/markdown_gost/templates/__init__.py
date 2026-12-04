@@ -30,6 +30,7 @@ from pydantic import BaseModel, ValidationError
 from markdown_gost.config.schema import Config
 from markdown_gost.core.ast import nodes as ast
 from markdown_gost.renderable.base import Renderable
+from markdown_gost.storage.base import Storage
 
 from . import _registry
 from ._placeholder import make_placeholder
@@ -72,6 +73,8 @@ class TemplateContext:
     document: DocxDocument
     config: Config
     document_ast: ast.Document = field(default_factory=ast.Document)
+    storage: Storage | None = None
+    allow_remote_logos: bool = False
 
 
 def register(

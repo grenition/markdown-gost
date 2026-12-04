@@ -4,16 +4,12 @@ from __future__ import annotations
 
 from typing import Any
 
+from markdown_gost.preview_json import asset_url
 from markdown_gost.templates import PreviewTemplateContext
 
 
 def render_preview(params: dict[str, Any], context: PreviewTemplateContext) -> None:
-    """Emit one semantic title-page block and reserve its preview page.
-
-    The layout payload deliberately contains text only: the bundled DOCX logo
-    is not copied into HTML because preview assets must come from storage/API
-    references rather than arbitrary package-local paths.
-    """
+    """Emit one semantic title-page block and reserve its preview page."""
 
     context.add_block(
         "title_page",
@@ -25,6 +21,7 @@ def render_preview(params: dict[str, Any], context: PreviewTemplateContext) -> N
 
 
 def _title_page_layout(params: dict[str, Any]) -> dict[str, Any]:
+    logo = _value(params, "logo")
     return {
         "header": _header_items(params),
         "organization": _text_items(params, "institute", "department"),
@@ -35,8 +32,8 @@ def _title_page_layout(params: dict[str, Any]) -> dict[str, Any]:
             for value in (_value(params, "city"), _value(params, "year"))
             if value
         ),
-        "logo_url": _value(params, "logo") or None,
-        "logo_omitted": not _value(params, "logo"),
+        "logo_url": asset_url(logo) if logo else None,
+        "logo_omitted": not logo,
     }
 
 

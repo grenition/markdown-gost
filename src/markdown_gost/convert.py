@@ -20,7 +20,6 @@ from markdown_gost.render.render_index import RenderIndex
 from markdown_gost.render.renderer import Renderer
 from markdown_gost.renderable.factory import RenderableFactory
 from markdown_gost.storage.base import Storage
-from markdown_gost.storage.fs import FilesystemStorage
 
 Format = Literal["docx", "pdf"]
 
@@ -32,11 +31,17 @@ def _docx_to_bytes(document: DocxDocument) -> bytes:
 
 
 def _render_docx_with_index(
-    ast_doc: ast.Document, config: Config, storage: Storage
+    ast_doc: ast.Document,
+    config: Config,
+    storage: Storage | None,
+    *,
+    allow_remote_logos: bool = False,
 ) -> tuple[DocxDocument, RenderIndex]:
     document = build_document(config)
     numberer = Numberer()
-    factory = RenderableFactory(document, config, numberer, storage=storage)
+    factory = RenderableFactory(
+        document, config, numberer, storage=storage, allow_remote_logos=allow_remote_logos
+    )
     renderables = factory.create_all(ast_doc)
     renderer = Renderer(document)
     renderer.process(renderables)
@@ -49,17 +54,18 @@ def convert(
     format: Format = "docx",
     *,
     storage: Storage | None = None,
+    allow_remote_logos: bool = False,
 ) -> bytes:
+    """Convert Markdown. Enable ``allow_remote_logos`` only for trusted input."""
     ast_doc = parse(markdown)
-    effective_storage = storage if storage is not None else FilesystemStorage()
 
-    if format == "docx":
-        document, _ = _render_docx_with_index(ast_doc, config, effective_storage)
-        return _docx_to_bytes(document)
-    if format == "pdf":
-        document, _ = _render_docx_with_index(ast_doc, config, effective_storage)
-        return convert_to_pdf(_docx_to_bytes(document))
-    raise ValueError(f"Unknown format: {format!r}")
+    if format not in ("docx", "pdf"):
+        raise ValueError(f"Unknown format: {format!r}")
+    document, _ = _render_docx_with_index(
+        ast_doc, config, storage, allow_remote_logos=allow_remote_logos
+    )
+    data = _docx_to_bytes(document)
+    return convert_to_pdf(data) if format == "pdf" else data
 
 
 def render_pdf_with_index(
@@ -76,9 +82,6 @@ def render_pdf_with_index(
     """
 
     ast_doc = parse(markdown)
-    effective_storage = storage if storage is not None else FilesystemStorage()
-    document, render_index = _render_docx_with_index(
-        ast_doc, config, effective_storage
-    )
+    document, render_index = _render_docx_with_index(ast_doc, config, storage)
     pdf_bytes = convert_to_pdf(_docx_to_bytes(document))
     return pdf_bytes, render_index

@@ -5,9 +5,8 @@ import math
 import re
 from collections.abc import Callable
 from dataclasses import dataclass, replace
-from pathlib import Path
+from io import BytesIO
 from typing import Any, Protocol
-from urllib.parse import quote
 
 from docx.shared import Length, Pt
 from PIL import Image as PILImage
@@ -18,7 +17,7 @@ from markdown_gost.config.units import parse_length, parse_pt
 from markdown_gost.core.ast import nodes as ast
 from markdown_gost.core.parser import parse, walk
 from markdown_gost.core.parser.attrs import parse_size_list
-from markdown_gost.preview_json import JsonPrimitive, JsonValue, copy_json_layout
+from markdown_gost.preview_json import JsonPrimitive, JsonValue, asset_url, copy_json_layout
 from markdown_gost.render.bibliography import BibliographyIndex
 from markdown_gost.render.document_factory import _PAGE_SIZES_PORTRAIT
 from markdown_gost.render.latex_math import EquationError, latex_to_mathml
@@ -26,7 +25,7 @@ from markdown_gost.render.layout_tracker import LayoutTracker
 from markdown_gost.render.numberer import Numberer
 from markdown_gost.render.references import prepare_document
 from markdown_gost.render.render_index import RenderIndex
-from markdown_gost.storage.base import Storage
+from markdown_gost.storage.base import Storage, StorageError, fetch_asset
 from markdown_gost.storage.fs import FilesystemStorage
 from markdown_gost.templates import PreviewTemplateContext, render_preview_template
 
@@ -53,7 +52,6 @@ _MAX_LIST_LEVEL = 4
 _DEFAULT_IMAGE_ASPECT_WIDTH = 16
 _DEFAULT_IMAGE_ASPECT_HEIGHT = 9
 _HIERARCHICAL_SEPARATOR = "."
-_ASSET_ROUTE_PREFIX = "/api/preview/assets"
 _DOCX_DEFAULT_PARAGRAPH_SPACE_AFTER = "10pt"
 _TABLE_CELL_PAD_LEFT_DXA = 108
 _TABLE_CELL_PAD_RIGHT_DXA = 108
@@ -146,7 +144,7 @@ def build_preview_model(
 
     ``storage`` is accepted as part of the public preview-build contract. The
     model records asset references only and never embeds binary image data; for
-    local filesystem storage it may read image headers to mirror DOCX native
+    local filesystem storage it may read image metadata to mirror DOCX native
     sizing.
     """
 
@@ -1651,7 +1649,7 @@ def _preview_inline(
         return [
             PreviewInline(
                 kind="image",
-                src=_asset_url(node.src),
+                src=asset_url(node.src),
                 asset_path=node.src,
                 alt=node.alt,
                 title=node.title,
@@ -1965,11 +1963,6 @@ def _table_dimensions_from_caption(
     return column_widths, row_heights
 
 
-def _asset_url(path: str) -> str:
-    encoded = quote(path, safe="")
-    return f"{_ASSET_ROUTE_PREFIX}/{encoded}"
-
-
 def _image_aspect_ratio(
     node: ast.Image,
     *,
@@ -2119,14 +2112,11 @@ def _read_filesystem_image_metadata(
 ) -> _ImageMetadata | None:
     if not isinstance(storage, FilesystemStorage):
         return None
-    path = _filesystem_asset_path(storage, src)
-    if path is None:
-        return None
     try:
-        with PILImage.open(path) as image:
+        with PILImage.open(BytesIO(fetch_asset(storage, src))) as image:
             width_px, height_px = image.size
             dpi = image.info.get("dpi")
-    except (FileNotFoundError, OSError, UnidentifiedImageError, ValueError):
+    except (StorageError, OSError, UnidentifiedImageError, ValueError):
         return None
     if width_px <= 0 or height_px <= 0:
         return None
@@ -2137,15 +2127,6 @@ def _read_filesystem_image_metadata(
         horizontal_dpi=horizontal_dpi,
         vertical_dpi=vertical_dpi,
     )
-
-
-def _filesystem_asset_path(storage: FilesystemStorage, src: str) -> Path | None:
-    path = Path(src)
-    if path.is_absolute():
-        return path
-    if storage.base_dir is None:
-        return path
-    return storage.base_dir / path
 
 
 def _image_dpi(raw: object) -> tuple[float, float]:

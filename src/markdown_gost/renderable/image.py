@@ -32,7 +32,7 @@ from markdown_gost.renderable.base import (
     SubRenderable,
 )
 from markdown_gost.renderable.caption import Caption
-from markdown_gost.storage.base import Storage, StorageError
+from markdown_gost.storage.base import Storage, StorageError, fetch_asset
 
 _log = logging.getLogger(__name__)
 
@@ -97,7 +97,7 @@ class Image(Renderable, RequiresNumbering):
     def _load_picture(self) -> None:
         run = self._docx_paragraph.add_run()
         try:
-            data = self._storage.fetch(self._node.src)
+            data = fetch_asset(self._storage, self._node.src)
         except StorageError as exc:
             _log.warning("image %r unavailable: %s", self._node.src, exc)
             self._invalid = True

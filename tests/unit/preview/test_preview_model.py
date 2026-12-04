@@ -21,6 +21,17 @@ from markdown_gost.storage import FilesystemStorage
 from markdown_gost.templates import PreviewTemplateContext, register, unregister
 
 
+def test_titlepage_logo_uses_asset_route() -> None:
+    model = build_preview_model(
+        '::: {.template name="titlepage-university"}\nlogo: assets/our logo.png\n:::\n',
+        load_config_from_string("preset: gost-7-32-2017\n"),
+    )
+
+    layout = model.pages[0].blocks[0].layout
+    assert layout is not None
+    assert layout["logo_url"] == "/api/preview/assets/assets%2Four%20logo.png"
+
+
 class RecordingStorage:
     def __init__(self) -> None:
         self.fetches: list[str] = []

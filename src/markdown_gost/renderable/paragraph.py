@@ -21,7 +21,7 @@ from markdown_gost.render.bibliography import BibliographyIndex
 from markdown_gost.render.layout_tracker import LayoutState
 from markdown_gost.render.paragraph_sizer import ParagraphSizer
 from markdown_gost.renderable.base import Renderable, RenderedInfo, SubRenderable
-from markdown_gost.storage.base import Storage, StorageError
+from markdown_gost.storage.base import Storage, StorageError, fetch_asset
 
 from ._oxml import create_element
 
@@ -430,7 +430,7 @@ class Paragraph(Renderable):
             )
             return
         try:
-            data = self._storage.fetch(node.src)
+            data = fetch_asset(self._storage, node.src)
         except StorageError as exc:
             _log.warning("inline image %r unavailable: %s", node.src, exc)
             self._add_inline_image_placeholder(host, node.alt)

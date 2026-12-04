@@ -39,11 +39,14 @@ class RenderableFactory:
         config: Config,
         numberer: Numberer,
         storage: Storage | None = None,
+        *,
+        allow_remote_logos: bool = False,
     ) -> None:
         self._document = document
         self._config = config
         self._numberer = numberer
         self._storage: Storage = storage if storage is not None else FilesystemStorage()
+        self._allow_remote_logos = storage is None or allow_remote_logos
         # Полный AST документа — нужен шаблонам, которым важен глобальный план
         # (например, ``content`` сканирует все ``ast.Heading`` заранее, чтобы
         # зарезервировать высоту под TOC). Заполняется в ``create_all``.
@@ -152,6 +155,8 @@ class RenderableFactory:
                 document=self._document,
                 config=self._config,
                 document_ast=self._document_ast,
+                storage=self._storage,
+                allow_remote_logos=self._allow_remote_logos,
             )
             return render_template(node.name, dict(node.params), ctx)
         if isinstance(node, ast.Caption):
