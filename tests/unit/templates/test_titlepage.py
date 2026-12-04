@@ -375,7 +375,9 @@ def test_conversion_loads_logo_and_images_from_bounded_storage(config, indexed_p
     )
     with patch("urllib.request.urlopen", side_effect=AssertionError("unexpected URL read")):
         if indexed_pdf:
-            with patch("markdown_gost.convert.convert_to_pdf", return_value=b"%PDF-1.7\n") as to_pdf:
+            with patch(
+                "markdown_gost.convert.convert_to_pdf", return_value=b"%PDF-1.7\n"
+            ) as to_pdf:
                 result, _ = render_pdf_with_index(markdown, config, storage=AssetStorage())
             assert result == b"%PDF-1.7\n"
             result = to_pdf.call_args.args[0]
