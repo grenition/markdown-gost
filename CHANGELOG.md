@@ -1,6 +1,17 @@
 # CHANGELOG
 
 
+## v1.1.4 (2026-12-04)
+
+### Bug Fixes
+
+- **import**: Bound DOCX expansion before parsing
+  ([#10](https://github.com/grenition/markdown-gost/pull/10),
+  [`96b83ae`](https://github.com/grenition/markdown-gost/commit/96b83ae8c34b296febc55d64e79f47e205ddeb9d))
+
+Closes #8
+
+
 ## v1.1.3 (2026-12-04)
 
 ### Bug Fixes
