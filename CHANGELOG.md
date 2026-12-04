@@ -1,6 +1,17 @@
 # CHANGELOG
 
 
+## v1.1.1 (2026-12-04)
+
+### Bug Fixes
+
+- **deps**: Update image and XML parsers for consumers
+  ([#2](https://github.com/grenition/markdown-gost/pull/2),
+  [`502ecc5`](https://github.com/grenition/markdown-gost/commit/502ecc5b74f0e51bca1915ad2af6ee68aaae3d8b))
+
+Closes #1
+
+
 ## v1.1.0 (2026-09-20)
 
 ### Features
