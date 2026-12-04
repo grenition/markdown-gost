@@ -6,8 +6,9 @@
 # Stages:
 #   base    — python 3.13 + LibreOffice Writer + fonts + pandoc + unoserver
 #   deps    — base + production dependencies from the lock file
+#   package — install the engine for runtime
 #   test    — deps + dev dependencies + playwright + tests
-#   runtime — deps + installed markdown_gost package + CLI entrypoint
+#   runtime — base + installed Python packages + CLI entrypoint
 #             (default target: plain `docker build` yields the CLI image)
 #
 # The image is dual-purpose: OSS users get a fully-working converter out of
@@ -26,8 +27,6 @@ ENV DEBIAN_FRONTEND=noninteractive \
     PIP_DISABLE_PIP_VERSION_CHECK=1 \
     PYTHONUNBUFFERED=1 \
     PYTHONDONTWRITEBYTECODE=1 \
-    POETRY_VIRTUALENVS_CREATE=false \
-    POETRY_NO_INTERACTION=1 \
     UNOSERVER_HOST=127.0.0.1 \
     UNOSERVER_PORT=2003 \
     UNOSERVER_UNO_PORT=2002
@@ -41,12 +40,12 @@ RUN set -eux; \
     success=0; \
     for i in 1 2 3; do \
         apt-get $APT_OPTS update && \
+        apt-get $APT_OPTS upgrade -y --with-new-pkgs && \
         apt-get $APT_OPTS install -y --no-install-recommends \
             libreoffice-core \
             libreoffice-writer \
             libreoffice-math \
             python3-uno \
-            python3-pip \
             fonts-liberation \
             fonts-liberation2 \
             fonts-dejavu \
@@ -89,10 +88,9 @@ RUN set -eux; \
 # unoserver must run on the system Python that has the uno bindings
 # (python3.11 from python3-uno). The app runs on python3.13 and talks to
 # unoserver over XML-RPC at 127.0.0.1:2003.
-RUN /usr/bin/python3 -m pip install --no-cache-dir --break-system-packages \
+RUN python -m pip install "pip>=26.3,<27" \
+    && python -m pip --python /usr/bin/python3 install --break-system-packages \
         "unoserver==3.2"
-
-RUN pip install --no-cache-dir "poetry>=2.0,<3"
 
 WORKDIR /app
 
@@ -100,6 +98,13 @@ WORKDIR /app
 # deps — production python deps from the lock file
 # ============================================================================
 FROM base AS deps
+
+ENV PATH=/usr/local/bin:/opt/poetry/bin:$PATH \
+    POETRY_VIRTUALENVS_CREATE=false \
+    POETRY_NO_INTERACTION=1
+
+RUN python -m venv /opt/poetry \
+    && /opt/poetry/bin/python -m pip install "poetry>=2.0,<3"
 
 COPY pyproject.toml poetry.lock ./
 RUN poetry install --no-root --without dev
@@ -133,13 +138,22 @@ ENTRYPOINT ["/usr/bin/tini", "--", "/usr/local/bin/entrypoint.sh"]
 CMD ["pytest", "-v"]
 
 # ============================================================================
-# runtime — installed package + CLI entrypoint (default target)
+# package — install the engine alongside the locked dependencies
 # ============================================================================
-FROM deps AS runtime
+FROM deps AS package
 
 COPY src ./src
 COPY README.md ./
 RUN poetry install --only-root
+
+# ============================================================================
+# runtime — installed package + CLI entrypoint (default target)
+# ============================================================================
+FROM base AS runtime
+
+COPY --from=package /usr/local/lib/python3.13/site-packages/ /usr/local/lib/python3.13/site-packages/
+COPY --from=package /usr/local/bin/ /usr/local/bin/
+COPY --from=package /app/src/ ./src/
 
 COPY docker/entrypoint.sh /usr/local/bin/entrypoint.sh
 RUN chmod +x /usr/local/bin/entrypoint.sh \
