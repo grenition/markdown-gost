@@ -185,7 +185,7 @@ def test_content_template_uses_one_semantic_toc_entry_per_heading() -> None:
             "number": "1",
             "numbered": True,
             "page": model.anchors[0].page,
-            "text": "Intro",
+            "text": "INTRO",
         },
         {
             "anchor": model.anchors[1].anchor,
@@ -223,7 +223,7 @@ def test_content_template_paginates_long_deferred_toc_and_shifts_heading_pages()
     assert len(toc_blocks) > 1
     assert all(block.layout is not None for block in toc_blocks)
     assert all(len(block.layout["entries"]) < len(headings) for block in toc_blocks)
-    assert [entry["text"] for entry in toc_entries] == headings
+    assert [entry["text"] for entry in toc_entries] == [heading.upper() for heading in headings]
     assert [entry["anchor"] for entry in toc_entries] == [anchor.anchor for anchor in model.anchors]
     assert [block.page for block in heading_blocks] == [anchor.page for anchor in model.anchors]
     assert [entry["page"] for entry in toc_entries] == [anchor.page for anchor in model.anchors]
@@ -244,7 +244,9 @@ def test_content_template_moves_first_toc_row_when_title_leaves_no_room() -> Non
     toc_blocks = [block for page in model.pages for block in page.blocks if block.kind == "toc"]
     assert len(toc_blocks) == 2
     assert (toc_blocks[0].layout or {})["entries"] == []
-    assert [entry["text"] for entry in (toc_blocks[1].layout or {})["entries"]] == [heading.strip()]
+    assert [entry["text"] for entry in (toc_blocks[1].layout or {})["entries"]] == [
+        heading.strip().upper()
+    ]
 
 
 def test_content_template_structural_title_starts_on_fresh_page_after_content() -> None:

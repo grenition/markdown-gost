@@ -52,6 +52,16 @@ def test_normal_style_alignment_and_indent(config):
     style = document.styles["Normal"]
     assert style.paragraph_format.alignment == WD_PARAGRAPH_ALIGNMENT.JUSTIFY
     assert abs(style.paragraph_format.first_line_indent - Cm(1.25)) <= _TWIP_TOLERANCE
+    assert style.paragraph_format.space_before == Pt(0)
+    assert style.paragraph_format.space_after == Pt(0)
+
+
+@pytest.mark.parametrize(("level", "letter_space"), [(1, None), (2, "60"), (3, "60")])
+def test_gost_heading_spacing(config, level, letter_space):
+    style = build_document(config).styles[f"Heading {level}"]
+    spacing = style.element.find(f"{qn('w:rPr')}/{qn('w:spacing')}")
+    assert (spacing.get(qn("w:val")) if spacing is not None else None) == letter_space
+    assert style.paragraph_format.space_after == Pt(24.2)
 
 
 def test_heading_1_is_bold(config):

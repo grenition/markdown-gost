@@ -25,10 +25,11 @@ from copy import copy
 from typing import Any, cast
 
 from docx.enum.text import WD_PARAGRAPH_ALIGNMENT, WD_TAB_ALIGNMENT, WD_TAB_LEADER
-from docx.shared import Cm, Length
+from docx.shared import Length
 from docx.text.paragraph import Paragraph as DocxParagraph
 
 from markdown_gost.config.schema import Config
+from markdown_gost.config.units import parse_length
 from markdown_gost.render.document_factory import STRUCTURAL_HEADING_STYLE
 from markdown_gost.render.layout_tracker import LayoutState
 from markdown_gost.render.paragraph_sizer import ParagraphSizer
@@ -36,9 +37,6 @@ from markdown_gost.render.render_index import HeadingEntry, RenderIndex
 from markdown_gost.renderable._oxml import create_element
 from markdown_gost.renderable.base import Renderable, RenderedInfo, SubRenderable
 from markdown_gost.renderable.page_break import PageBreak
-
-_TOC_LEVEL_INDENT = Cm(0.75)
-_TOC_HANGING_INDENT = Cm(0.75)
 
 
 class Content(Renderable):
@@ -64,6 +62,8 @@ class Content(Renderable):
         self._title: str = str(params.get("title", "СОДЕРЖАНИЕ"))
         self._depth: int = int(params.get("depth", 6))
         self._dot_leader: bool = bool(params.get("dot_leader", True))
+        self._level_indent = parse_length(config.headings.toc_indent_per_level)
+        self._hanging_indent = parse_length(config.headings.toc_hanging_indent)
         self._toc_page: int = 1
 
         self._docx_paragraph = DocxParagraph(create_element("w:p"), parent)
@@ -181,10 +181,10 @@ class Content(Renderable):
         paragraph.style = "Normal"
         pf = paragraph.paragraph_format
         pf.alignment = WD_PARAGRAPH_ALIGNMENT.LEFT
-        level_offset = Length(max(entry.level - 1, 0) * int(_TOC_LEVEL_INDENT))
+        level_offset = Length(max(entry.level - 1, 0) * int(self._level_indent))
         if entry.numbered and entry.number:
-            pf.left_indent = Length(int(level_offset) + int(_TOC_HANGING_INDENT))
-            pf.first_line_indent = Length(-int(_TOC_HANGING_INDENT))
+            pf.left_indent = Length(int(level_offset) + int(self._hanging_indent))
+            pf.first_line_indent = Length(-int(self._hanging_indent))
             paragraph.add_run(f"{entry.number} ")
         else:
             pf.left_indent = level_offset
@@ -199,7 +199,7 @@ class Content(Renderable):
             leader=leader_right,
         )
 
-        self._add_link(paragraph, entry.text, entry.anchor)
+        self._add_link(paragraph, entry.display_text, entry.anchor)
         paragraph.add_run(f"\t{entry.page}")
 
     def _clear_paragraph(self, paragraph: DocxParagraph) -> None:

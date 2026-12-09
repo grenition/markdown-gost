@@ -268,6 +268,7 @@ class Renderer:
             numbered=heading.is_numbered,
             number=heading.number,
             page=page,
+            uppercase=bool(element.style.font.all_caps),
         )
         self._wrap_with_bookmark(element, entry.anchor)
 

@@ -243,7 +243,7 @@ class TestGost7322017PresetContent:
             uppercase=True,
             alignment="left",
             space_before="0pt",
-            space_after="0pt",
+            space_after="24.2pt",
             page_break_before=True,
             indent_first_line="1.25cm",
         )
@@ -255,7 +255,7 @@ class TestGost7322017PresetContent:
             uppercase=False,
             alignment="left",
             space_before="12pt",
-            space_after="0pt",
+            space_after="24.2pt",
             page_break_before=False,
             indent_first_line="1.25cm",
         )
@@ -267,7 +267,7 @@ class TestGost7322017PresetContent:
             uppercase=False,
             alignment="left",
             space_before="12pt",
-            space_after="0pt",
+            space_after="24.2pt",
             page_break_before=False,
             indent_first_line="1.25cm",
         )

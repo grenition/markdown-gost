@@ -4,6 +4,8 @@ import pytest
 from docx import Document
 from docx.shared import Cm, Pt
 
+from markdown_gost.config.loader import load_config_from_string
+from markdown_gost.render.document_factory import build_document
 from markdown_gost.render.paragraph_sizer import ParagraphSizer
 
 
@@ -68,6 +70,16 @@ def test_count_lines_long_text_wraps_multiple_lines() -> None:
     result = sizer.calculate_height()
 
     assert result.lines > 1
+
+
+def test_heading_letter_spacing_changes_wrapping() -> None:
+    _require_font("Times New Roman")
+    config = load_config_from_string("preset: gost-7-32-2017\n")
+    document = build_document(config)
+    paragraph = document.add_paragraph("Глава Глава Глава", style="Heading 2")
+    assert ParagraphSizer(paragraph, None, Cm(6)).calculate_height().lines == 2
+    paragraph.style = "Heading 1"
+    assert ParagraphSizer(paragraph, None, Cm(6)).calculate_height().lines == 1
 
 
 def test_before_after_account_for_spacing() -> None:

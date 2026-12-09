@@ -174,6 +174,27 @@ def test_heading_style_resets_disabled_browser_default_emphasis() -> None:
     assert "font-style: normal;" in style
 
 
+def test_gost_heading_and_equation_spacing() -> None:
+    model = build_preview_model(
+        "# Реферат {.unnumbered}\n\nТекст\n\n# Раздел\n\n## Подраздел\n\n"
+        "### Пункт\n\n$$ x=1 $$\n",
+        _config(),
+    )
+    blocks = [block for page in model.pages for block in page.blocks]
+    abstract, section, subsection, point = [block for block in blocks if block.kind == "heading"]
+    assert abstract.style["alignment"] == "center"
+    assert abstract.style["uppercase"] is True
+    assert section.number == "1"
+    assert section.style["indent_first_line"] == "1.25cm"
+    assert section.style["letter_spacing"] == "0pt"
+    for heading in [section, subsection, point]:
+        assert heading.style["space_after"] == "24.2pt"
+    assert subsection.style["letter_spacing"] == point.style["letter_spacing"] == "3pt"
+    equation = next(block for block in blocks if block.kind == "equation")
+    assert equation.style["padding_before"] == equation.style["padding_after"] == "24.2pt"
+    assert "letter-spacing: 3pt;" in render_preview_html(model)
+
+
 def test_page_break_renders_as_hidden_marker_between_pages() -> None:
     model = build_preview_model("Before\n\n::: {.page-break}\n:::\n\nAfter\n", _config())
 
@@ -294,7 +315,7 @@ def test_content_template_renders_indented_rows_with_leader_and_plain_links() ->
 
     assert len(entries) == 2
     assert [entry.get("data-toc-level") for entry in entries] == ["1", "2"]
-    assert [entry.xpath("string(.//a)") for entry in entries] == ["Intro", "Details"]
+    assert [entry.xpath("string(.//a)") for entry in entries] == ["INTRO", "Details"]
     assert [
         entry.xpath("string(.//span[contains(@class, 'md2gost-toc-page-number')])")
         for entry in entries
@@ -302,8 +323,9 @@ def test_content_template_renders_indented_rows_with_leader_and_plain_links() ->
     assert "text-decoration: none;" in style
     assert "color: #000;" in style
     assert "border-bottom: 1px dotted currentColor;" in style
-    assert "padding-left: calc((var(--md2gost-toc-level) - 1) * 0.75cm);" in style
-    assert "margin-bottom: 10pt;" in style
+    assert "--md2gost-toc-level-indent: 0.5cm;" in style
+    assert "--md2gost-toc-hanging-indent: 0cm;" in style
+    assert "--md2gost-toc-entry-space-after: 0pt;" in style
 
 
 def test_content_template_toc_uses_configured_flow_text_style_and_calibration() -> None:
@@ -414,11 +436,13 @@ def test_default_text_leading_offset_matches_docx_line_box_geometry() -> None:
     assert "transform: translateY(var(--md2gost-leading-offset));" in style
 
 
-def test_body_paragraphs_keep_docx_default_paragraph_spacing() -> None:
-    root = _parse(render_preview_html(build_preview_model("First\n\nSecond\n", _config())))
+def test_body_paragraphs_use_configured_spacing() -> None:
+    cfg = _config("overrides:\n  paragraph:\n    space_before: 3pt\n    space_after: 7pt\n")
+    root = _parse(render_preview_html(build_preview_model("First\n\nSecond\n", cfg)))
     style = root.xpath("string(/html/head/style)")
 
-    assert "margin-bottom: 10pt;" in style
+    assert "margin-top: 3pt;" in style
+    assert "margin-bottom: 7pt;" in style
 
 
 def test_nested_ordered_lists_preserve_parent_numbering_in_html() -> None:

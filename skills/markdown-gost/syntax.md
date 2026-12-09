@@ -224,6 +224,17 @@ typed, the rest are strings); complex data goes into the YAML body. A
 parameter must not appear in both. Set `title=""` to drop the heading of
 the generated table of contents.
 
+The MIREA coursework cover includes the university emblem. Empty student
+and supervisor fields leave space for signatures.
+
+```markdown
+::: {.template name="titlepage-mirea-coursework"}
+subject: Information systems
+topic: Design of a course materials catalog
+year: "2026"
+:::
+```
+
 ## Appendices and page breaks
 
 ```markdown

@@ -18,21 +18,10 @@ from markdown_gost.render.paragraph_sizer import ParagraphSizer
 from markdown_gost.renderable.base import RenderedInfo, SubRenderable
 from markdown_gost.renderable.paragraph import Paragraph
 
-from ._oxml import create_element
-
 _MAX_LEVEL = 6
 
 
 class Heading(Paragraph):
-    """Заголовок уровня 1..6.
-
-    Если ``numbered=False`` (атрибут ``.unnumbered``), H1 с известным названием
-    структурного элемента рендерится отдельным стилем и не занимает слот
-    нумерации. Остальные ненумерованные заголовки сохраняют legacy-поведение:
-    префикс не добавляется, ``w:numPr`` снимается, но счётчик уровня
-    инкрементируется.
-    """
-
     def __init__(
         self,
         parent: Any,
@@ -91,41 +80,19 @@ class Heading(Paragraph):
     # ---- private -----------------------------------------------------------
 
     def _inject_numbering(self, numberer: Numberer, node: ast.Heading) -> None:
-        if self._is_structural:
+        if self._is_structural or self._config.headings.numbering == "none":
             return
-        if self._config.headings.numbering == "none":
-            self._strip_numbering()
-            return
-        # Инкрементируем счётчик уровня даже для ненумерованных заголовков —
-        # они занимают полноценный слот в иерархии, чтобы вложенные подзаголовки
-        # получали корректный родительский префикс.
+        # Ненумерованные разделы сохраняют родительский номер для подзаголовков.
         prefix = numberer.bump_heading(self._level)
         if not self._numbered:
-            self._strip_numbering()
             return
         self._number_prefix = prefix
         separator = " " if self._config.headings.leading_space_in_numbered else " "
         leading_text = f"{prefix}{separator}"
-        # Стили Heading 1..6 в base.docx несут собственный <w:numPr>. Заглушаем
-        # его явным numId=0 на уровне параграфа — иначе manual prefix задвоится
-        # стилевой автонумерацией ('1     1 ВВЕДЕНИЕ').
-        self._strip_numbering()
         leading_run = self._docx_paragraph.add_run(leading_text)
         style = self._docx_paragraph.style
         if style is not None:
             leading_run.bold = style.font.bold
-
-    def _strip_numbering(self) -> None:
-        ppr = self._docx_paragraph._p.get_or_add_pPr()
-        ppr.append(
-            create_element(
-                "w:numPr",
-                [
-                    create_element("w:ilvl", {"w:val": "0"}),
-                    create_element("w:numId", {"w:val": "0"}),
-                ],
-            )
-        )
 
     # ---- render ------------------------------------------------------------
 
@@ -178,7 +145,7 @@ class Heading(Paragraph):
         # Если заголовок плюс 3 строки текста не влезают — двигаем на новую страницу.
         if (
             (height_data.lines + 3 - 1) * height_data.line_spacing + 1
-        ) * height_data.line_height > layout_state.remaining_page_height:
+        ) * height_data.line_height + height_data.after > layout_state.remaining_page_height:
             self._docx_paragraph.paragraph_format.space_before = 0
             height = height_data.full - height_data.before
             self.page_break_before = True

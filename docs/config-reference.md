@@ -67,6 +67,8 @@ overrides:
 |------|-----|--------------|
 | `alignment` | `left \| right \| center \| justify` | `justify` |
 | `indent_first_line` | `str` | `1.25cm` |
+| `space_before` | `str` | `0pt` |
+| `space_after` | `str` | `10pt` (в пресете ГОСТ `0pt`) |
 | `inline_code` | `InlineCode` | см. ниже |
 
 ### `InlineCode`
@@ -92,6 +94,8 @@ Courier New кеглем основного текста или на 1–2 pt м
 | `numbering` | `continuous \| per-section \| none` | `continuous` | Сквозная или посекционная нумерация |
 | `leading_space_in_numbered` | `bool` | `true` | Вставлять пробел между номером и текстом |
 | `levels` | `dict[int, HeadingLevel]` | `{}` | Параметры конкретных уровней |
+| `toc_indent_per_level` | `str` | `0.75cm` | Шаг отступа в содержании (в пресете ГОСТ `0.5cm`) |
+| `toc_hanging_indent` | `str` | `0.75cm` | Выступ номера в содержании (в пресете ГОСТ `0cm`) |
 
 ### `HeadingLevel`
 
@@ -101,6 +105,7 @@ Courier New кеглем основного текста или на 1–2 pt м
 | `bold` | `bool` | `true` |
 | `italic` | `bool` | `false` |
 | `uppercase` | `bool` | `false` |
+| `letter_spacing` | `str` | `0pt` (в пресете ГОСТ `3pt` для уровней 2 и 3) |
 | `alignment` | `Alignment` | `left` |
 | `space_before` | `str` | `0pt` |
 | `space_after` | `str` | `0pt` |

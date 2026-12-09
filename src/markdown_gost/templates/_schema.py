@@ -36,11 +36,10 @@ UI-метаданные (``ui:`` и ``groups:``) необязательны и �
 from __future__ import annotations
 
 from pathlib import Path
-from typing import Any, cast
+from typing import Any
 
 import yaml
 from pydantic import BaseModel, ConfigDict, Field, create_model
-from pydantic.json_schema import JsonSchemaValue
 
 _SCALAR_TYPES: dict[str, type] = {
     "str": str,
@@ -143,6 +142,9 @@ def schema_from_dict(
         required = bool(spec.get("required", "default" not in spec))
         default = spec.get("default", _MISSING)
         ui_kwargs = _build_field_kwargs(spec.get("ui"))
+        for constraint in ("pattern", "coerce_numbers_to_str"):
+            if constraint in spec:
+                ui_kwargs[constraint] = spec[constraint]
         if required:
             fields[name] = (py_type, Field(..., **ui_kwargs))
         else:
@@ -154,16 +156,16 @@ def schema_from_dict(
             else:
                 fields[name] = (py_type, default)
 
+    metadata: dict[str, Any] = {}
     if groups is not None:
-        # ``json_schema_extra`` на ``model_config`` мерджится в корень
-        # сгенерированного JSON Schema — фронт получает ``x-groups`` рядом
-        # с ``properties``.
-        base_config = ConfigDict(
-            extra="forbid" if strict else "allow",
-            json_schema_extra=cast("JsonSchemaValue", {"x-groups": groups}),
-        )
-    else:
-        base_config = ConfigDict(extra="forbid" if strict else "allow")
+        metadata["x-groups"] = groups
+    if category := data.get("category"):
+        metadata["x-category"] = category
+    base_config = ConfigDict(
+        extra="forbid" if strict else "allow",
+        title=data.get("title"),
+        json_schema_extra=metadata,
+    )
 
     class _Base(BaseModel):
         model_config = base_config

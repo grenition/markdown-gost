@@ -51,7 +51,6 @@ _MAX_LIST_LEVEL = 4
 _DEFAULT_IMAGE_ASPECT_WIDTH = 16
 _DEFAULT_IMAGE_ASPECT_HEIGHT = 9
 _HIERARCHICAL_SEPARATOR = "."
-_DOCX_DEFAULT_PARAGRAPH_SPACE_AFTER = "10pt"
 _TABLE_CELL_PAD_LEFT_DXA = 108
 _TABLE_CELL_PAD_RIGHT_DXA = 108
 _LINE_HEIGHT_CALIBRATION: dict[tuple[str, int], float] = {
@@ -61,7 +60,6 @@ _LINE_HEIGHT_CALIBRATION: dict[tuple[str, int], float] = {
     ("Arial", 14): 16.05,
 }
 _LISTING_TABLE_OVERHEAD_PT = 5.5
-_TOC_ENTRY_SPACE_AFTER_PT = 10.0
 _CAPTION_LABELS: dict[str, str] = {
     "image": "Рисунок",
     "table": "Таблица",
@@ -370,7 +368,8 @@ class _PreviewBuilder:
             font_size=self._config.font.size,
             line_spacing=self._config.font.line_spacing,
             content_width=self._metrics.content_width,
-            space_after=_DOCX_DEFAULT_PARAGRAPH_SPACE_AFTER,
+            space_before=self._config.paragraph.space_before,
+            space_after=self._config.paragraph.space_after,
         )
         page = self._prepare_page_for(height)
         block = PreviewBlock(
@@ -816,14 +815,18 @@ class _PreviewBuilder:
         structural = _is_structural_heading(self._config, node, raw_text)
         number = self._next_heading_number(node, structural=structural)
         style = _heading_style(self._config, node, structural=structural)
+        display_text = raw_text.upper() if style["uppercase"] else raw_text
+        if number:
+            display_text = f"{number} {display_text}"
         height = _estimate_text_height(
-            raw_text,
+            display_text,
             font_family=self._config.font.family,
             font_size=str(style["font_size"]),
             line_spacing=self._config.font.line_spacing,
             content_width=self._metrics.content_width,
             space_before=str(style["space_before"]),
             space_after=str(style["space_after"]),
+            letter_spacing=str(style["letter_spacing"]),
         )
         if bool(style["page_break_before"]) and self._tracker.current_state.current_page_height > 0:
             self._tracker.new_page()
@@ -836,6 +839,7 @@ class _PreviewBuilder:
             numbered=node.numbered,
             number=number,
             page=page,
+            uppercase=bool(style["uppercase"]),
         )
         block = PreviewBlock(
             kind="heading",
@@ -1067,30 +1071,24 @@ class _PreviewBuilder:
 
     def _toc_entry_height(self, block: PreviewBlock, entry: JsonValue) -> Length:
         if not isinstance(entry, dict):
-            return Length(
-                int(_estimate_text_height(
-                    " ",
-                    font_family=self._config.font.family,
-                    font_size=self._config.font.size,
-                    line_spacing=self._config.font.line_spacing,
-                    content_width=self._metrics.content_width,
-                ))
-                + int(Pt(_TOC_ENTRY_SPACE_AFTER_PT))
-            )
+            entry = {}
         level = entry.get("level", 1)
         safe_level = level if isinstance(level, int) and not isinstance(level, bool) else 1
-        indentation = parse_length("0.75cm") * max(0, safe_level - 1)
+        level_indent = self._config.headings.toc_indent_per_level
+        indentation = parse_length(level_indent) * max(0, safe_level - 1)
+        if entry.get("numbered") and entry.get("number"):
+            indentation += parse_length(self._config.headings.toc_hanging_indent)
         content_width = Length(max(_MIN_LAYOUT_EMU, int(self._metrics.content_width) - indentation))
         text = " ".join(str(entry.get(field) or "") for field in ("number", "text", "page"))
-        line_height = _estimate_text_height(
+        return _estimate_text_height(
             text,
             font_family=str(block.style.get("font_family", self._config.font.family)),
             font_size=str(block.style.get("font_size", self._config.font.size)),
             line_spacing=_template_line_spacing(block.style, self._config.font.line_spacing),
             content_width=content_width,
+            space_before=self._config.paragraph.space_before,
+            space_after=self._config.paragraph.space_after,
         )
-        # Зеркало CSS превью: .md2gost-toc-entry { margin-bottom: 10pt }.
-        return Length(int(line_height) + int(Pt(_TOC_ENTRY_SPACE_AFTER_PT)))
 
     def _insert_toc_continuations(
         self,
@@ -1289,10 +1287,11 @@ def _estimate_text_height(
     content_width: Length,
     space_before: str = "0pt",
     space_after: str = "0pt",
+    letter_spacing: str = "0pt",
 ) -> Length:
     font_pt = parse_pt(font_size)
     width_mm = max(1.0, int(content_width) / _EMU_PER_MM)
-    avg_char_width_mm = max(0.1, font_pt * 0.1764)
+    avg_char_width_mm = max(0.1, font_pt * 0.1764 + parse_length(letter_spacing).mm)
     chars_per_line = max(1, int(width_mm / avg_char_width_mm))
     visual_text = text or " "
     lines = 0
@@ -1329,7 +1328,8 @@ def _paragraph_style(config: Config) -> dict[str, JsonPrimitive]:
         "line_spacing": config.font.line_spacing,
         "alignment": config.paragraph.alignment,
         "indent_first_line": config.paragraph.indent_first_line,
-        "space_after": _DOCX_DEFAULT_PARAGRAPH_SPACE_AFTER,
+        "space_before": config.paragraph.space_before,
+        "space_after": config.paragraph.space_after,
     }
 
 
@@ -1456,7 +1456,7 @@ def _heading_style(
         "font_size": spec.size or config.font.size,
         "line_spacing": config.font.line_spacing,
         "alignment": spec.alignment,
-        "indent_first_line": "0cm",
+        "indent_first_line": spec.indent_first_line,
         "space_before": spec.space_before,
         "space_after": spec.space_after,
         "page_break_before": spec.page_break_before,
@@ -1464,6 +1464,7 @@ def _heading_style(
         "bold": spec.bold,
         "italic": spec.italic,
         "uppercase": spec.uppercase,
+        "letter_spacing": _format_css_length(parse_length(spec.letter_spacing).pt, "pt"),
     }
 
 

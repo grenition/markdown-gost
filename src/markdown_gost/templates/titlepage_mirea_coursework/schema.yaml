@@ -1,0 +1,88 @@
+title: "Титульный лист курсовой работы РТУ МИРЭА"
+category: coursework
+groups:
+  - id: organization
+    label: "Организация"
+    order: 10
+  - id: work
+    label: "Курсовая работа"
+    order: 20
+  - id: student
+    label: "Студент"
+    order: 30
+  - id: supervisor
+    label: "Руководитель"
+    order: 40
+fields:
+  institute:
+    type: str
+    default: ""
+    ui:
+      label: "Институт"
+      group: organization
+      order: 10
+  department:
+    type: str
+    default: ""
+    ui:
+      label: "Кафедра"
+      group: organization
+      order: 20
+  subject:
+    type: str
+    default: ""
+    ui:
+      label: "Дисциплина"
+      group: work
+      order: 10
+  topic:
+    type: str
+    default: ""
+    ui:
+      label: "Тема"
+      group: work
+      order: 20
+  year:
+    type: str
+    default: ""
+    pattern: '^(?:[1-9][0-9]{3})?$'
+    coerce_numbers_to_str: true
+    ui:
+      label: "Год"
+      group: work
+      order: 30
+  student_group:
+    type: str
+    default: ""
+    ui:
+      label: "Группа"
+      group: student
+      order: 10
+  student_name:
+    type: str
+    default: ""
+    ui:
+      label: "Ф. И. О. студента"
+      group: student
+      order: 20
+  supervisor_name:
+    type: str
+    default: ""
+    ui:
+      label: "Ф. И. О. руководителя"
+      group: supervisor
+      order: 10
+  supervisor_position:
+    type: str
+    default: ""
+    ui:
+      label: "Должность руководителя"
+      group: supervisor
+      order: 20
+  supervisor_signature_name:
+    type: str
+    default: ""
+    ui:
+      label: "Фамилия и инициалы для подписи"
+      group: supervisor
+      order: 30
