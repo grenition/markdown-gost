@@ -1,6 +1,19 @@
 # CHANGELOG
 
 
+## v1.2.0 (2026-12-09)
+
+### Features
+
+- **reports**: Add MIREA coursework cover and align standard formatting
+  ([#13](https://github.com/grenition/markdown-gost/pull/13),
+  [`2360a92`](https://github.com/grenition/markdown-gost/commit/2360a92214c2f12ab33d4c94b14881f960aa5f1b))
+
+* feat(reports): add MIREA coursework cover and align standard formatting
+
+* fix(cover): preserve the full emblem in printed coursework
+
+
 ## v1.1.4 (2026-12-04)
 
 ### Bug Fixes
