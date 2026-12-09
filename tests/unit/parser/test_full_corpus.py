@@ -58,6 +58,7 @@ def test_syntax_md_parses_into_expected_nodes():
         "Heading",
         "Paragraph",
         "Image",
+        "PageImage",
         "Caption",
         "Table",
         "Listing",

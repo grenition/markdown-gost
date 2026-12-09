@@ -32,11 +32,11 @@ _ALIGN = {
 
 class CourseworkTitlePage(Renderable):
     def __init__(
-        self, document: Document, params: dict[str, str], *, has_other_blocks: bool
+        self, document: Document, params: dict[str, str], *, has_following_blocks: bool
     ) -> None:
         self.document = document
         self.params = params
-        self.has_other_blocks = has_other_blocks
+        self.has_following_blocks = has_following_blocks
 
     def render(
         self,
@@ -49,7 +49,10 @@ class CourseworkTitlePage(Renderable):
             )
 
         section = self.document.sections[0]
-        if layout_state.page == 1 and not layout_state.current_page_height:
+        if (
+            layout_state.page == layout_state.first_content_page
+            and not layout_state.current_page_height
+        ):
             section.different_first_page_header_footer = True
 
         logo = self._paragraph(Line(""))
@@ -91,7 +94,7 @@ class CourseworkTitlePage(Renderable):
             )
         )
         yield RenderedInfo(footer, Length(0))
-        if self.has_other_blocks:
+        if self.has_following_blocks:
             yield RenderedInfo(PageBreak(self.document).docx_paragraph, layout_state.max_height)
 
     def _paragraph(self, line: Line) -> Paragraph:
@@ -120,5 +123,5 @@ class CourseworkTitlePage(Renderable):
 
 def render(params: dict[str, str], context: TemplateContext) -> Renderable:
     return CourseworkTitlePage(
-        context.document, params, has_other_blocks=len(context.document_ast.children) > 1
+        context.document, params, has_following_blocks=context.has_following_blocks
     )

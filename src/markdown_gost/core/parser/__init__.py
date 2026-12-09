@@ -23,7 +23,9 @@ def walk(node: ast.Node) -> Iterator[ast.Node]:
     yield node
     for field in fields(node):
         value = getattr(node, field.name)
-        if isinstance(value, list):
+        if isinstance(value, ast.Node):
+            yield from walk(value)
+        elif isinstance(value, list):
             for child in value:
                 if isinstance(child, ast.Node):
                     yield from walk(child)
@@ -52,11 +54,22 @@ def _image_in(node: ast.Node) -> ast.Image | None:
     return None
 
 
+def _page_image(node: ast.Node, attrs: dict[str, str]) -> ast.PageImage:
+    image = _image_in(node)
+    if image is None:
+        raise ValueError("page requires a standalone image")
+    if set(attrs) != {"page"} or image.width or image.height or image.identifier:
+        raise ValueError("page images do not take figure attributes")
+    if attrs["page"] not in {"portrait", "landscape"}:
+        raise ValueError("image page must be portrait or landscape")
+    return ast.PageImage(image=image, orientation=attrs["page"])
+
+
 def _apply_attrs(node: ast.Node, attrs: dict[str, str]) -> None:
     image = _image_in(node)
     if image is not None:
         node = image
-    allowed = {"id"}
+    allowed = set() if isinstance(node, ast.PageImage) else {"id"}
     if isinstance(node, ast.Heading):
         allowed |= {".unnumbered", ".appendix"}
     elif isinstance(node, ast.Image):
@@ -123,11 +136,14 @@ class _AstBuilder:
         document = ast.Document(children=self._blocks(self._md.parse(text).children))
         document.children = _appendix_scopes(document.children)
         identifiers: set[str] = set()
-        for node in walk(document):
-            if node.identifier is not None:
-                if node.identifier in identifiers:
-                    raise ValueError(f"duplicate identifier: {node.identifier}")
-                identifiers.add(node.identifier)
+        for top_level in document.children:
+            for node in walk(top_level):
+                if isinstance(node, ast.PageImage) and node is not top_level:
+                    raise ValueError("page images require a standalone document block")
+                if node.identifier is not None:
+                    if node.identifier in identifiers:
+                        raise ValueError(f"duplicate identifier: {node.identifier}")
+                    identifiers.add(node.identifier)
         return document
 
     def _blocks(self, nodes: Sequence[Any]) -> list[ast.BlockNode]:
@@ -160,7 +176,10 @@ class _AstBuilder:
             elif type(node) is ext.AttributeBlock:
                 if not out:
                     raise ValueError("attributes require a preceding block")
-                _apply_attrs(out[-1], node.attrs)
+                if "page" in node.attrs:
+                    out[-1] = _page_image(out[-1], node.attrs)
+                else:
+                    _apply_attrs(out[-1], node.attrs)
             else:
                 converted = self._block(node)
                 if isinstance(converted, list):
@@ -219,6 +238,15 @@ class _AstBuilder:
                 ],
             )
         if isinstance(node, block.Paragraph):
+            children = node.children
+            if (
+                len(children) == 2
+                and isinstance(children[0], inline.Image)
+                and isinstance(children[1], ext.InlineAttributes)
+            ):
+                attrs = parse_attributes(children[1].raw)
+                if "page" in attrs:
+                    return _page_image(self._inline(children[0]), attrs)
             return ast.Paragraph(children=self._inlines(node))
         if isinstance(node, block.Quote):
             return self._blocks(node.children)

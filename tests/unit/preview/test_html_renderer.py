@@ -6,7 +6,11 @@ from lxml import html
 
 from markdown_gost.config.loader import load_config_from_string
 from markdown_gost.config.schema import Config
-from markdown_gost.preview import build_preview_model, render_preview_html
+from markdown_gost.preview import (
+    build_preview_model,
+    render_preview_html,
+    render_preview_stylesheet,
+)
 from markdown_gost.preview.model import PreviewBlock, PreviewImageDimension, PreviewInline
 
 
@@ -112,6 +116,47 @@ def test_page_shell_uses_preview_geometry() -> None:
     assert "right: 15mm;" in style
     assert "left: 30mm;" in style
     assert root.xpath("//section[@data-md2gost-page='1']/@id") == ["page-1"]
+
+
+def test_page_image_print_geometry_and_asset_resolution_work_in_chunks() -> None:
+    model = build_preview_model(
+        'Text\n\n![Scan "A"](<scan & file.png>){page=landscape}\n\nMore text\n',
+        _config(),
+    )
+    standalone = _parse(render_preview_html(model))
+    chunk = _parse(
+        render_preview_html(
+            replace(model, pages=[model.pages[1]]),
+            style_source=model,
+            asset_resolver=lambda reference: f"/signed/{reference}?query=1&token=2",
+        )
+    )
+
+    full_section = standalone.xpath('//*[@id="page-2"]')[0]
+    section = chunk.xpath("//section")[0]
+    assert section.get("class") == full_section.get("class")
+    classes = section.get("class").split()
+    assert "md2gost-page--image" in classes
+    assert "md2gost-page--unnumbered" in classes
+    assert standalone.xpath('//section[@id="page-1" or @id="page-3"]/@class') == [
+        "md2gost-page",
+        "md2gost-page",
+    ]
+    assert section.xpath(".//figcaption") == []
+    assert section.xpath(".//img/@src") == ["/signed/scan & file.png?query=1&token=2"]
+    assert section.xpath(".//img/@alt") == ['Scan "A"']
+    assert full_section.xpath(".//img/@src") == ["/api/preview/assets/scan%20%26%20file.png"]
+    styles = render_preview_stylesheet(model)
+    assert standalone.xpath("string(/html/head/style)").strip() == styles.strip()
+    assert chunk.xpath("string(/html/head/style)").strip() == styles.strip()
+    assert "object-fit: contain;" in styles
+    assert "size: 297mm 210mm; margin: 0;" in styles
+    assert "width: 297mm;" in styles and "height: 210mm;" in styles
+    assert "padding: 0mm 0mm 0mm 0mm;" in styles
+    geometry_class = classes[-1]
+    assert f".{geometry_class} {{" in styles
+    assert f"page: {geometry_class};" in styles
+    assert f"@page {geometry_class} {{" in styles
 
 
 def test_paragraph_and_heading_styles_are_mapped_from_preview_model() -> None:

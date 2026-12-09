@@ -25,6 +25,7 @@ from markdown_gost.renderable.image import Image
 from markdown_gost.renderable.list import List
 from markdown_gost.renderable.listing import Listing
 from markdown_gost.renderable.page_break import PageBreak
+from markdown_gost.renderable.page_image import PageImage
 from markdown_gost.renderable.paragraph import Paragraph
 from markdown_gost.renderable.table import Table
 from markdown_gost.storage.base import Storage
@@ -92,7 +93,7 @@ class RenderableFactory:
                 out.append(rendered_listing)
                 i += 2
                 continue
-            renderable = self._create(child)
+            renderable = self._create(child, has_following_blocks=i + 1 < len(children))
             if renderable is not None:
                 image = (
                     _extract_standalone_image(child) if isinstance(child, ast.Paragraph) else None
@@ -102,7 +103,7 @@ class RenderableFactory:
             i += 1
         return out
 
-    def _create(self, node: ast.BlockNode) -> Renderable | None:
+    def _create(self, node: ast.BlockNode, *, has_following_blocks: bool) -> Renderable | None:
         if isinstance(node, ast.AppendixEnd):
             self._numberer.end_appendix()
             from markdown_gost.renderable.appendix import AppendixEnd
@@ -126,6 +127,8 @@ class RenderableFactory:
             return paragraph
         if isinstance(node, ast.PageBreak):
             return PageBreak(self._document)
+        if isinstance(node, ast.PageImage):
+            return PageImage(self._document, node, self._storage)
         if isinstance(node, ast.ThematicBreak):
             from markdown_gost.renderable.thematic_break import ThematicBreak
 
@@ -157,6 +160,7 @@ class RenderableFactory:
                 document_ast=self._document_ast,
                 storage=self._storage,
                 allow_remote_logos=self._allow_remote_logos,
+                has_following_blocks=has_following_blocks,
             )
             return render_template(node.name, dict(node.params), ctx)
         if isinstance(node, ast.Caption):

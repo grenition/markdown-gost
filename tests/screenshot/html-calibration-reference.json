@@ -22,13 +22,13 @@
     "page_absolute": 0.0003
   },
   "aggregate": {
-    "expected_pages": 49,
-    "actual_pages": 49,
+    "expected_pages": 52,
+    "actual_pages": 52,
     "page_count_mismatches": 0,
-    "raw_differing_pixels": 1114048,
-    "differing_pixels": 419523,
-    "compared_pixels": 47411910,
-    "differing_rate": 0.00884847,
+    "raw_differing_pixels": 1139784,
+    "differing_pixels": 419881,
+    "compared_pixels": 50314680,
+    "differing_rate": 0.0083451,
     "worst_case_rate": 0.02234521,
     "worst_page_rate": 0.04055333
   },
@@ -462,6 +462,64 @@
       "actual_pages": 1,
       "page_count_mismatch": false,
       "raw_differing_pixels": 22826
+    },
+    {
+      "case": "05d-a4-page-images",
+      "expected_pages": 3,
+      "actual_pages": 3,
+      "page_count_mismatch": false,
+      "raw_differing_pixels": 25736,
+      "differing_pixels": 358,
+      "compared_pixels": 2902770,
+      "differing_rate": 0.00012333,
+      "worst_page_rate": 0.00036999,
+      "pages": [
+        {
+          "page": 1,
+          "expected_size": [
+            827,
+            1170
+          ],
+          "actual_size": [
+            827,
+            1170
+          ],
+          "raw_differing_pixels": 12119,
+          "differing_pixels": 0,
+          "compared_pixels": 967590,
+          "differing_rate": 0.0
+        },
+        {
+          "page": 2,
+          "expected_size": [
+            827,
+            1170
+          ],
+          "actual_size": [
+            827,
+            1170
+          ],
+          "raw_differing_pixels": 1881,
+          "differing_pixels": 358,
+          "compared_pixels": 967590,
+          "differing_rate": 0.00036999
+        },
+        {
+          "page": 3,
+          "expected_size": [
+            1170,
+            827
+          ],
+          "actual_size": [
+            1170,
+            827
+          ],
+          "raw_differing_pixels": 11736,
+          "differing_pixels": 0,
+          "compared_pixels": 967590,
+          "differing_rate": 0.0
+        }
+      ]
     },
     {
       "case": "06-tables-simple",

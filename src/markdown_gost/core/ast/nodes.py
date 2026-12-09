@@ -149,6 +149,12 @@ class Image(InlineNode):
 
 
 @dataclass(eq=False)
+class PageImage(BlockNode):
+    image: Image = field(default_factory=Image)
+    orientation: str = "portrait"
+
+
+@dataclass(eq=False)
 class Caption(BlockNode):
     """Trailing caption, normalized before its object in the AST.
 

@@ -98,6 +98,118 @@ def test_hard_page_break_splits_pages_without_pdf_pipeline() -> None:
     assert model.pages[1].blocks[0].text == "After"
 
 
+def test_page_images_use_full_a4_geometry_and_leave_figure_numbering_alone() -> None:
+    cfg = _config("overrides:\n  page:\n    size: A3\n    orientation: landscape\n")
+    storage = RecordingStorage()
+    model = build_preview_model(
+        "![Portrait](<images/scan one.png>){page=portrait}\n\n"
+        "![Landscape](wide.png){page=landscape}\n\n"
+        "# Report\n\n![Figure](figure.png)\n\n"
+        "![Last](last.png){page=portrait}\n",
+        cfg,
+        storage,
+    )
+
+    assert model.total_pages == 4
+    assert [[block.kind for block in page.blocks] for page in model.pages] == [
+        ["page_image"],
+        ["page_image"],
+        ["heading", "image"],
+        ["page_image"],
+    ]
+    assert model.geometry.page_size == "A3"
+    assert model.pages[2].geometry is None
+    assert "geometry" not in model.pages[2].to_dict()
+    assert model.pages[2].blocks[1].number == "1"
+    assert model.anchors[0].page == 3
+    for index, orientation, dimensions in [
+        (0, "portrait", (210, 297)),
+        (1, "landscape", (297, 210)),
+        (3, "portrait", (210, 297)),
+    ]:
+        page = model.pages[index]
+        geometry = page.geometry
+        assert geometry is not None
+        assert geometry.page_size == "A4"
+        assert geometry.orientation == orientation
+        assert (geometry.width.value, geometry.height.value) == dimensions
+        assert geometry.content_width == geometry.width
+        assert geometry.content_height == geometry.height
+        assert all(margin["emu"] == 0 for margin in geometry.margins.to_dict().values())
+        assert page.to_dict()["geometry"] == geometry.to_dict()
+        assert page.blocks[0].caption is None
+        assert page.blocks[0].number is None
+    image = model.pages[0].blocks[0].inlines[0]
+    assert image.alt == "Portrait"
+    assert image.asset_path == "images/scan one.png"
+    assert image.src == "/api/preview/assets/images%2Fscan%20one.png"
+    assert storage.fetches == storage.stats == storage.puts == []
+
+
+@pytest.mark.parametrize("before,after", [("", ""), ("Before\n\n", "\n\nAfter")])
+@pytest.mark.parametrize("break_count", [1, 2])
+def test_page_image_coalesces_adjacent_page_breaks(
+    before: str, after: str, break_count: int
+) -> None:
+    page_break = "::: {.page-break}\n:::\n\n" * break_count
+    model = build_preview_model(
+        f"{before}{page_break}\n![Scan](scan.png){{page=landscape}}\n\n{page_break}{after}",
+        _config(),
+        RecordingStorage(),
+    )
+
+    expected = [["paragraph"], ["page_image"], ["paragraph"]] if before else [["page_image"]]
+    assert [[block.kind for block in page.blocks] for page in model.pages] == expected
+    assert model.total_pages == len(expected)
+
+
+def test_page_image_before_cover_and_deferred_toc() -> None:
+    model = build_preview_model(
+        "![Scan](scan.png){page=portrait}\n\n"
+        '::: {.template name="titlepage-mirea-coursework"}\nyear: "2030"\n:::\n\n'
+        '::: {.template name="content"}\n:::\n\n'
+        "# Intro\n\nBody\n",
+        _config(),
+        RecordingStorage(),
+    )
+
+    assert model.total_pages == 4
+    assert [[block.kind for block in page.blocks] for page in model.pages] == [
+        ["page_image"],
+        ["title_page", "page_break"],
+        ["heading", "toc", "page_break"],
+        ["heading", "paragraph"],
+    ]
+    assert model.anchors[0].page == 4
+    rendered = render_preview_html(model)
+    assert 'id="page-2" class="md2gost-page md2gost-page--unnumbered"' in rendered
+    assert 'id="page-4" class="md2gost-page" data-md2gost-page="4"' in rendered
+    toc = model.pages[2].blocks[1]
+    assert toc.layout is not None
+    assert toc.layout["entries"] == [
+        {
+            "anchor": model.anchors[0].anchor,
+            "level": 1,
+            "number": "1",
+            "numbered": True,
+            "page": 4,
+            "text": "INTRO",
+        },
+    ]
+
+
+def test_terminal_coursework_cover_after_page_image_has_no_blank_page() -> None:
+    model = build_preview_model(
+        "![Scan](scan.png){page=portrait}\n\n"
+        '::: {.template name="titlepage-mirea-coursework"}\nyear: "2030"\n:::\n',
+        _config(),
+        RecordingStorage(),
+    )
+
+    assert model.total_pages == 2
+    assert [block.kind for block in model.pages[1].blocks] == ["title_page"]
+
+
 def test_titlepage_template_is_visible_and_forces_following_content_to_next_page() -> None:
     model = build_preview_model(
         '::: {.template name="titlepage-university"}\n'
@@ -205,8 +317,9 @@ def test_content_template_paginates_long_deferred_toc_and_shifts_heading_pages()
         (f"Heading {number:03d} — " + "long eligible heading text " * 4).strip()
         for number in range(1, 81)
     ]
-    markdown = '::: {.template name="content"}\ndepth: 6\n:::\n\n' + "\n\n".join(
-        f"# {text}" for text in headings
+    markdown = (
+        '::: {.template name="content"}\ndepth: 6\n:::\n\n'
+        "![Scan](scan.png){page=landscape}\n\n" + "\n\n".join(f"# {text}" for text in headings)
     )
 
     model = build_preview_model(markdown, _config(), RecordingStorage())
@@ -227,7 +340,10 @@ def test_content_template_paginates_long_deferred_toc_and_shifts_heading_pages()
     assert [entry["anchor"] for entry in toc_entries] == [anchor.anchor for anchor in model.anchors]
     assert [block.page for block in heading_blocks] == [anchor.page for anchor in model.anchors]
     assert [entry["page"] for entry in toc_entries] == [anchor.page for anchor in model.anchors]
-    assert heading_blocks[0].page == toc_blocks[-1].page + 1
+    scan = model.pages[toc_blocks[-1].page]
+    assert scan.blocks[0].kind == "page_image"
+    assert scan.geometry is not None and scan.geometry.orientation == "landscape"
+    assert heading_blocks[0].page == scan.number + 1
     assert model.total_pages == len(model.pages) == model.pages[-1].number
 
 

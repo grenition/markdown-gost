@@ -13,6 +13,7 @@ from typing import IO, Any, cast
 
 import docx
 from docx.document import Document as DocxDocument
+from docx.enum.section import WD_ORIENT
 from docx.enum.style import WD_STYLE_TYPE
 from docx.enum.text import WD_LINE_SPACING, WD_PARAGRAPH_ALIGNMENT
 from docx.oxml import OxmlElement
@@ -58,15 +59,21 @@ def build_document(config: Config) -> DocxDocument:
 
 def _apply_page(document: DocxDocument, config: Config) -> None:
     section = document.sections[0]
-    width, height = _PAGE_SIZES_PORTRAIT[config.page.size]
-    if config.page.orientation == "landscape":
-        width, height = height, width
+    width, height = page_dimensions(config.page.size, config.page.orientation)
+    section.orientation = (
+        WD_ORIENT.LANDSCAPE if config.page.orientation == "landscape" else WD_ORIENT.PORTRAIT
+    )
     section.page_width = width
     section.page_height = height
     section.top_margin = parse_length(config.page.margins.top)
     section.bottom_margin = parse_length(config.page.margins.bottom)
     section.left_margin = parse_length(config.page.margins.left)
     section.right_margin = parse_length(config.page.margins.right)
+
+
+def page_dimensions(size: PageSize, orientation: str) -> tuple[Length, Length]:
+    width, height = _PAGE_SIZES_PORTRAIT[size]
+    return (height, width) if orientation == "landscape" else (width, height)
 
 
 def _apply_normal_style(document: DocxDocument, config: Config) -> None:
