@@ -6,11 +6,12 @@
 
 Без явных ширин Word подбирает колонки по содержимому. Если задана хотя
 бы одна ширина, колонки с ``auto`` поровну делят оставшееся место.
-Явная высота строки задаёт минимум через ``w:trHeight`` с ``atLeast``.
+Положительная высота строки задаёт минимум через ``w:trHeight`` с ``atLeast``.
 
 ``w:cantSplit`` запрещает перенос внутри строки. ``w:keepNext`` удерживает
 подпись, шапку и первую строку вместе. При ``table.repeat_header_on_break``
-``w:tblHeader`` помечает строки шапки для повтора на следующих страницах.
+``w:tblHeader`` повторяет шапку в таблице, которую делит Word или LibreOffice.
+При ручном разбиении рендерер добавляет шапку в каждую часть.
 """
 
 from __future__ import annotations
@@ -519,8 +520,7 @@ class Table(Renderable, RequiresNumbering):
                 max_cell_height = cell_h
 
         cell_pad_emu = int((_CELL_PAD_TOP_DXA + _CELL_PAD_BOTTOM_DXA) * 914400 / 1440)
-        # Запас учитывает две рамки по 0.5 pt и округление LibreOffice.
-        # Этот зазор не зависит от размера шрифта.
+        # Постоянный запас учитывает две рамки по 0.5 pt и округление LibreOffice.
         border_safety = Pt(1.5)
         height = int(max_cell_height + cell_pad_emu + border_safety)
 
@@ -607,7 +607,6 @@ class Table(Renderable, RequiresNumbering):
             layout_state.add_height(Length(table_height))
             yield from self._emit_trailing_spacer(layout_state)
 
-
     def _render_manual(
         self, layout_state: LayoutState
     ) -> Generator[RenderedInfo | SubRenderable]:
@@ -658,7 +657,7 @@ class Table(Renderable, RequiresNumbering):
             tbl = self._assemble_table(chunk)
             yield RenderedInfo(tbl, Length(chunk_height))
             layout_state.add_height(Length(chunk_height))
-        # Отступ после таблицы добавляется после последней части.
+        # Отступ между частями создавал бы лишний пробел на стыке страниц.
         yield from self._emit_trailing_spacer(layout_state)
 
     def _emit_trailing_spacer(

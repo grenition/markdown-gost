@@ -23,7 +23,7 @@
 pandoc input.docx \
   --from=docx \
   --to=markdown_strict+pipe_tables+backtick_code_blocks+tex_math_dollars+raw_tex+bracketed_spans \
-  --extract-media=<tmpdir>/media \
+  --extract-media=./media \
   --wrap=none
 ```
 

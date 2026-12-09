@@ -50,8 +50,8 @@ RUN set -eux; \
     /usr/lib/libreoffice/program/soffice.bin --version > /dev/null; \
     rm -rf /var/lib/apt/lists/*
 
-# Debian bookworm ships pandoc 2.17. The import pipeline needs >= 2.19,
-# so verify the upstream package against the checksum for this architecture.
+# Debian bookworm ships Pandoc 2.17. Import needs 2.19 or newer, so install
+# the upstream package and verify its architecture-specific checksum.
 ARG PANDOC_VERSION=3.1.13
 ARG PANDOC_SHA256_AMD64=b51029afd2e302679aabb9464cd96bda378145d48bb853bd32d93c57b93a293d
 ARG PANDOC_SHA256_ARM64=960c88d7286e8a4b4c438f6fac6b6d7ea8f1db7b255ba1f99a30ff8cd466dd40

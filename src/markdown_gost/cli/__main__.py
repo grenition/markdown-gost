@@ -1,7 +1,7 @@
 """CLI for the ``convert``, ``validate``, and ``import`` commands.
 
-Exit code 0 means success, 1 means an input error, and 2 means a system
-or command usage error.
+Exit code 0 indicates success. Handled input errors use 1.
+Usage errors and handled system failures use 2.
 """
 
 from __future__ import annotations

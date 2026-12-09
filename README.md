@@ -8,6 +8,8 @@ Converts Markdown to DOCX and PDF using a GOST 7.32-2017 preset and builds a pag
 
 ## Install
 
+Use Python 3.13 or later.
+
 ```bash
 pipx install markdown-gost
 ```

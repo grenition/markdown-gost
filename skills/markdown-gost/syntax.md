@@ -82,9 +82,9 @@ and code allowed inside. Bold, italic and strikethrough stay `**…**`,
 ```
 
 `.unnumbered` removes the visible number. Indentation defines list
-nesting; `1)` keeps the parenthesised delimiter. To start a separate list, insert a paragraph or an HTML comment
-between the lists. Letter style is
-set with the `marker` attribute after a regular list.
+nesting. `1)` keeps the parenthesised delimiter. To start a separate list,
+insert a paragraph or an HTML comment between the lists. Set letter style
+with the `marker` attribute after a regular list.
 
 ## Images
 

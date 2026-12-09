@@ -26,8 +26,8 @@ make test-in-docker         # run pytest in the test image
 2. The screenshot suite gates merges. If it fails, stop and inspect the rendered diff. Set `MARKDOWN_GOST_UPDATE_BASELINES=1` only for deliberate rendering changes after review.
 3. Put GOST layout, numbering and caption rules in the YAML configuration and presets under `src/markdown_gost/config/presets/`.
 4. Reference images and logos by path, URL or storage key. Do not embed image payloads.
-5. Write tests before implementation. Run unit tests, lint and type checking before finishing.
-6. When changing rendering or preset layout, update the matching HTML preview in the same commit. Check list markers, indentation, caption and heading spacing, and inline code. Run `make test-html-calibration`. Regenerate its reference only for deliberate, reviewed changes.
+5. Write tests before implementation. Unit tests, lint and type checking must pass.
+6. When changing rendering or preset layout, update the matching HTML preview in the same commit. Check list markers, indentation, caption and heading spacing, and inline code. `make test-html-calibration` must pass. Regenerate its reference only for deliberate, reviewed changes.
 
 Keep docs, comments, code and commit messages concise. Use conventional commits. The commit hook and PR workflow check commit messages.
 
