@@ -5,10 +5,13 @@ import subprocess
 from pathlib import Path
 
 import pytest
+from PIL import Image, ImageChops
 
 from markdown_gost.config.loader import load_config_from_string
+from markdown_gost.config.units import parse_length
 from markdown_gost.convert import convert
 from markdown_gost.output.pdf_writer import ping_unoserver
+from markdown_gost.templates.titlepage_mirea_coursework.layout import LOGO_HEIGHT_PT, LOGO_WIDTH_PT
 
 pytestmark = pytest.mark.requires_unoserver
 
@@ -32,7 +35,7 @@ def test_coursework_cover_and_logo_are_on_the_first_pdf_page(
 ) -> None:
     if not ping_unoserver():
         pytest.skip("unoserver is not reachable")
-    if not all(shutil.which(command) for command in ("pdftotext", "pdfimages")):
+    if not all(shutil.which(command) for command in ("pdftotext", "pdftoppm")):
         pytest.skip("Poppler is not installed")
 
     source = f"""::: {{.template name="titlepage-mirea-coursework"}}
@@ -62,8 +65,23 @@ year: "2030"
     assert "Основной текст." in body
     assert not any(line.strip() == "1" for line in cover.splitlines())
 
-    images = subprocess.check_output(
-        ["pdfimages", "-f", "1", "-l", "1", "-list", str(file)],
-        text=True,
+    raster = tmp_path / "cover"
+    subprocess.run(
+        ["pdftoppm", "-f", "1", "-singlefile", "-r", "144", "-png", str(file), str(raster)],
+        check=True,
     )
-    assert any(line.split()[:3] == ["1", "0", "image"] for line in images.splitlines())
+    with Image.open(raster.with_suffix(".png")) as image:
+        red, _, blue = image.convert("RGB").split()
+        colored = ImageChops.difference(red, blue).point(lambda value: 255 if value > 35 else 0)
+
+    bounds = colored.getbbox()
+    assert bounds is not None
+    left, top, right, bottom = bounds
+    assert right - left == pytest.approx(LOGO_WIDTH_PT * 2, abs=3)
+    assert bottom - top == pytest.approx(LOGO_HEIGHT_PT * 2, abs=3)
+    assert top == pytest.approx(parse_length(config.page.margins.top).pt * 2, abs=3)
+    crown = colored.crop((left, top, right, top + 5)).getbbox()
+    assert crown is not None
+    crown_left, _, crown_right, _ = crown
+    assert crown_right - crown_left < 12
+    assert (crown_left + crown_right) / 2 == pytest.approx((right - left) / 2, abs=3)

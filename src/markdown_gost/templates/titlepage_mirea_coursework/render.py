@@ -52,9 +52,12 @@ class CourseworkTitlePage(Renderable):
         if layout_state.page == 1 and not layout_state.current_page_height:
             section.different_first_page_header_footer = True
 
-        logo = self._paragraph(Line("", line_height=LOGO_HEIGHT_PT + 2))
-        logo.paragraph_format.space_after = Pt(LOGO_GAP_PT - 2)
-        logo.add_run().add_picture(
+        logo = self._paragraph(Line(""))
+        logo.paragraph_format.line_spacing = 1.0
+        logo.paragraph_format.space_after = Pt(LOGO_GAP_PT)
+        picture = logo.add_run()
+        picture.font.size = Pt(1)
+        picture.add_picture(
             str(LOGO_PATH),
             width=Pt(LOGO_WIDTH_PT),
             height=Pt(LOGO_HEIGHT_PT),
