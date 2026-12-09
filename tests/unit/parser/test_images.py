@@ -1,3 +1,5 @@
+import pytest
+
 from markdown_gost.core import ast
 from markdown_gost.core.parser import parse
 
@@ -51,3 +53,32 @@ def test_two_images_get_their_own_attrs():
     assert images[0].width == ast.Length(value=50.0, unit="%")
     assert images[1].src == "b.png"
     assert images[1].width == ast.Length(value=10.0, unit="cm")
+
+
+@pytest.mark.parametrize("orientation", ["portrait", "landscape"])
+@pytest.mark.parametrize("between", ["", "\n"])
+def test_standalone_page_image(orientation, between):
+    doc = parse(f'![Scan](images/card.png "Source"){between}{{page={orientation}}}')
+    (page,) = doc.children
+    assert isinstance(page, ast.PageImage)
+    assert page.orientation == orientation
+    assert (page.image.src, page.image.alt, page.image.title) == (
+        "images/card.png",
+        "Scan",
+        "Source",
+    )
+
+
+@pytest.mark.parametrize(
+    "markdown",
+    [
+        "before ![](a.png){page=portrait}",
+        "![](a.png){page=landscape} after",
+        "![](a.png){page=wide}",
+        "![](a.png){width=10cm page=portrait}",
+        "- ![](a.png){page=portrait}",
+    ],
+)
+def test_invalid_page_image(markdown):
+    with pytest.raises(ValueError):
+        parse(markdown)

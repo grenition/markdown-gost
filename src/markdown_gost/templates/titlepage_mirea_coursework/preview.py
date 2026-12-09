@@ -36,5 +36,5 @@ def render_preview(params: dict[str, str], context: PreviewTemplateContext) -> N
             "footer": cover_footer(params),
         },
     )
-    if len(context.document_ast.children) > 1:
+    if context.has_following_blocks:
         context.add_page_break()

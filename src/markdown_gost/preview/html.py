@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import re
-from collections.abc import Callable, Iterable
+from collections.abc import Callable
 from dataclasses import replace
 from html import escape
 from typing import Any
@@ -14,6 +14,8 @@ from .model import (
     PreviewDocument,
     PreviewImageDimension,
     PreviewInline,
+    PreviewPage,
+    PreviewPageGeometry,
     PreviewTableCell,
     PreviewTableDimension,
     PreviewTableRow,
@@ -61,10 +63,7 @@ def render_preview_html(
     """Render a preview document into standalone HTML."""
 
     styles = _style_registry(style_source or document)
-    pages = "\n".join(
-        _render_page(page_number, blocks, styles, asset_resolver)
-        for page_number, blocks in _pages(document)
-    )
+    pages = "\n".join(_render_page(page, styles, asset_resolver) for page in document.pages)
     css = _render_css(document, styles)
     return (
         "<!doctype html>\n"
@@ -103,28 +102,32 @@ def _style_registry(document: PreviewDocument) -> _StyleRegistry:
     return styles
 
 
-def _pages(document: PreviewDocument) -> Iterable[tuple[int, list[PreviewBlock]]]:
-    for page in document.pages:
-        yield page.number, page.blocks
-
-
 def _render_page(
-    page_number: int,
-    blocks: list[PreviewBlock],
+    page: PreviewPage,
     styles: _StyleRegistry,
     asset_resolver: AssetResolver | None,
 ) -> str:
-    rendered_blocks = "\n".join(_render_block(block, styles, asset_resolver) for block in blocks)
+    rendered_blocks = "\n".join(
+        _render_block(block, styles, asset_resolver) for block in page.blocks
+    )
     page_class = "md2gost-page"
-    if any(
+    if any(block.kind == "page_image" for block in page.blocks):
+        page_class += " md2gost-page--image md2gost-page--unnumbered"
+    elif any(
         block.kind == "title_page"
-        and (page_number == 1 or "form_lines" not in (block.layout or {}))
-        for block in blocks
+        and (
+            page.number == 1
+            or block.style.get("unnumbered_page")
+            or "form_lines" not in (block.layout or {})
+        )
+        for block in page.blocks
     ):
         page_class += " md2gost-page--unnumbered"
+    if page.geometry is not None:
+        page_class += f" {_page_geometry_class(page.geometry)}"
     return (
-        f'  <section id="page-{page_number}" class="{page_class}" '
-        f'data-md2gost-page="{page_number}">\n'
+        f'  <section id="page-{page.number}" class="{page_class}" '
+        f'data-md2gost-page="{page.number}">\n'
         f"{rendered_blocks}\n"
         "  </section>"
     )
@@ -191,6 +194,11 @@ def _render_block(
         )
     if block.kind == "image":
         return _render_image_block(block, styles, asset_resolver)
+    if block.kind == "page_image":
+        image = _render_image_inline(
+            block.inlines[0], page_image=True, asset_resolver=asset_resolver
+        )
+        return f'    <div id="{_id(block.id)}" class="md2gost-page-image">{image}</div>'
     if block.kind == "table":
         return _render_table_block(block, styles, asset_resolver)
     if block.kind == "listing":
@@ -874,6 +882,7 @@ def _render_image_inline(
     inline: PreviewInline,
     *,
     block: bool = False,
+    page_image: bool = False,
     asset_resolver: AssetResolver | None = None,
 ) -> str:
     raw_src = inline.src or ""
@@ -884,7 +893,7 @@ def _render_image_inline(
     attrs = [
         f'src="{src}"',
         f'alt="{alt}"',
-        'loading="lazy"',
+        'loading="eager"' if page_image else 'loading="lazy"',
         'decoding="async"',
     ]
     if inline.title:
@@ -896,9 +905,12 @@ def _render_image_inline(
     if height_attr is not None:
         attrs.append(f'height="{height_attr}"')
     classes = ["md2gost-image"]
-    classes.append("md2gost-image-standalone" if block else "md2gost-image-inline")
+    if page_image:
+        classes.append("md2gost-page-image-content")
+    else:
+        classes.append("md2gost-image-standalone" if block else "md2gost-image-inline")
     attrs.append(f'class="{" ".join(classes)}"')
-    style = _image_style(inline, block=block)
+    style = "" if page_image else _image_style(inline, block=block)
     if style:
         attrs.append(f'style="{escape(style, quote=True)}"')
     return f"<img {' '.join(attrs)}>"
@@ -981,14 +993,7 @@ def _render_css(document: PreviewDocument, styles: _StyleRegistry) -> str:
     margins = geometry.margins
     page_width = _length(geometry.width.value, geometry.width.unit)
     page_height = _length(geometry.height.value, geometry.height.unit)
-    padding = " ".join(
-        [
-            _length(margins.top.value, margins.top.unit),
-            _length(margins.right.value, margins.right.unit),
-            _length(margins.bottom.value, margins.bottom.unit),
-            _length(margins.left.value, margins.left.unit),
-        ]
-    )
+    padding = _page_padding(geometry)
     css = [
         "    html, body {",
         "      margin: 0;",
@@ -1297,8 +1302,57 @@ def _render_css(document: PreviewDocument, styles: _StyleRegistry) -> str:
         "    }",
         f"    @page {{ size: {page_width} {page_height}; margin: 0; }}",
     ]
+    overrides = dict.fromkeys(page.geometry for page in document.pages if page.geometry is not None)
+    if overrides:
+        css.extend(
+            [
+                "    .md2gost-page-image, .md2gost-page-image-content {",
+                "      display: block;",
+                "      width: 100%;",
+                "      height: 100%;",
+                "    }",
+                "    .md2gost-page-image-content { object-fit: contain; }",
+                "    @media print { .md2gost-preview { display: block; } }",
+            ]
+        )
+    for override in overrides:
+        page_class = _page_geometry_class(override)
+        width = _length(override.width.value, override.width.unit)
+        height = _length(override.height.value, override.height.unit)
+        css.extend(
+            [
+                f"    .{page_class} {{",
+                f"      width: {width};",
+                f"      height: {height};",
+                f"      padding: {_page_padding(override)};",
+                f"      page: {page_class};",
+                "    }",
+                f"    @page {page_class} {{ size: {width} {height}; margin: 0; }}",
+            ]
+        )
     css.extend(styles.rules())
     return "\n".join(css)
+
+
+def _page_padding(geometry: PreviewPageGeometry) -> str:
+    margins = geometry.margins
+    return " ".join(
+        _length(margin.value, margin.unit)
+        for margin in (margins.top, margins.right, margins.bottom, margins.left)
+    )
+
+
+def _page_geometry_class(geometry: PreviewPageGeometry) -> str:
+    margins = geometry.margins
+    dimensions = (
+        geometry.width,
+        geometry.height,
+        margins.top,
+        margins.right,
+        margins.bottom,
+        margins.left,
+    )
+    return "md2gost-sheet-" + "-".join(str(length.emu) for length in dimensions)
 
 
 def _length(value: float, unit: str) -> str:

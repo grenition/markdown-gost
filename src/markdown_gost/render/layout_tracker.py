@@ -16,10 +16,14 @@ class LayoutState:
     def __init__(self, max_height: Length, max_width: Length) -> None:
         self.max_height: Length = max_height
         self.max_width: Length = max_width
+        self.first_content_page = 1
         self._current_height: Length = Length(0)
 
     def new_page(self) -> None:
         self._current_height = Length(self._current_height + self.remaining_page_height)
+
+    def start_current_page(self) -> None:
+        self._current_height = Length(self._current_height - self.current_page_height)
 
     @property
     def current_page_height(self) -> Length:
@@ -63,3 +67,11 @@ class LayoutTracker:
 
     def new_page(self) -> None:
         self._state.new_page()
+
+    def start_current_page(self) -> None:
+        self._state.start_current_page()
+
+    def finish_page_image(self) -> None:
+        if self._state.page == self._state.first_content_page:
+            self._state.first_content_page += 1
+        self.new_page()

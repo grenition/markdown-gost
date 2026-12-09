@@ -29,6 +29,7 @@ class PreviewTemplateContext:
     _current_page: Callable[[], int] = field(repr=False)
     _defer: Callable[[Callable[[], None]], None] = field(repr=False)
     template_name: str = ""
+    has_following_blocks: bool = False
 
     @property
     def page(self) -> int:

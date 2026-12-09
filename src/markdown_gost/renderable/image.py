@@ -11,14 +11,18 @@
 from __future__ import annotations
 
 import logging
+import warnings
 from collections.abc import Generator
 from copy import copy
 from io import BytesIO
 from typing import Any
 
 from docx.enum.text import WD_PARAGRAPH_ALIGNMENT
+from docx.shape import InlineShape
 from docx.shared import Cm, Emu, Inches, Length, Mm, Pt, RGBColor
 from docx.text.paragraph import Paragraph as DocxParagraph
+from PIL import ExifTags, ImageOps
+from PIL import Image as PILImage
 
 from markdown_gost.config.schema import Config
 from markdown_gost.core.ast import nodes as ast
@@ -35,6 +39,41 @@ from markdown_gost.renderable.caption import Caption
 from markdown_gost.storage.base import Storage, StorageError, fetch_asset
 
 _log = logging.getLogger(__name__)
+
+
+def load_picture(
+    paragraph: DocxParagraph, storage: Storage, src: str, *, for_page: bool = False
+) -> tuple[InlineShape, bool]:
+    run = paragraph.add_run()
+    try:
+        data = fetch_asset(storage, src)
+    except StorageError as exc:
+        _log.warning("image %r unavailable: %s", src, exc)
+    else:
+        try:
+            if for_page:
+                data = _prepare_page_picture(data)
+            return run.add_picture(BytesIO(data)), True
+        except Exception as exc:  # python-docx wraps PIL errors generically
+            _log.warning("image %r could not be embedded: %s", src, exc)
+    return run.add_picture(BytesIO(placeholder_png())), False
+
+
+def _prepare_page_picture(data: bytes) -> bytes:
+    with warnings.catch_warnings():
+        warnings.simplefilter("error", PILImage.DecompressionBombWarning)
+        with PILImage.open(BytesIO(data)) as image:
+            orientation = image.getexif().get(ExifTags.Base.Orientation, 1)
+            needs_transform = orientation in (2, 3, 4, 5, 6, 7, 8)
+            if not needs_transform and image.format != "WEBP":
+                return data
+            upright = ImageOps.exif_transpose(image) if needs_transform else image
+            if upright.mode == "CMYK":
+                upright = upright.convert("RGB")
+                upright.info.pop("icc_profile", None)
+            buffer = BytesIO()
+            upright.save(buffer, format="PNG", exif=b"")
+            return buffer.getvalue()
 
 
 class Image(Renderable, RequiresNumbering):
@@ -57,9 +96,7 @@ class Image(Renderable, RequiresNumbering):
         self._parent = parent
         self._config = config
         self._node = node
-        self._storage = storage
         self._number: int | str | None = None
-        self._invalid: bool = False
 
         self._docx_paragraph = DocxParagraph(create_element("w:p"), parent)
         self._docx_paragraph.alignment = WD_PARAGRAPH_ALIGNMENT.CENTER
@@ -72,8 +109,14 @@ class Image(Renderable, RequiresNumbering):
         # (w:keepNext).
         pf.keep_with_next = True
 
-        self._picture: Any | None = None
-        self._load_picture()
+        self._picture, loaded = load_picture(self._docx_paragraph, storage, node.src)
+        self._invalid = not loaded
+        if self._invalid:
+            label = self._docx_paragraph.add_run()
+            label.add_break()
+            label.text = PLACEHOLDER_COPY
+            label.font.color.rgb = RGBColor(0x55, 0x55, 0x55)
+            label.font.size = Pt(10)
 
     def set_number(self, number: int | str) -> None:
         self._number = number
@@ -92,42 +135,9 @@ class Image(Renderable, RequiresNumbering):
 
         return self._node.alt or None
 
-    # ---- loading -----------------------------------------------------------
-
-    def _load_picture(self) -> None:
-        run = self._docx_paragraph.add_run()
-        try:
-            data = fetch_asset(self._storage, self._node.src)
-        except StorageError as exc:
-            _log.warning("image %r unavailable: %s", self._node.src, exc)
-            self._invalid = True
-            self._render_placeholder(run)
-            return
-        try:
-            self._picture = run.add_picture(BytesIO(data))
-        except Exception as exc:  # python-docx wraps PIL errors generically
-            _log.warning("image %r could not be embedded: %s", self._node.src, exc)
-            self._invalid = True
-            self._render_placeholder(run)
-
-    def _render_placeholder(self, run: Any) -> None:
-        """Embed a neutral icon card and its Russian label.
-
-        Caption generation remains in :meth:`render`, so a failed image keeps
-        its place in figure numbering and cross-references.
-        """
-
-        self._picture = run.add_picture(BytesIO(placeholder_png()))
-        label = self._docx_paragraph.add_run()
-        label.add_break()
-        label.text = PLACEHOLDER_COPY
-        label.font.color.rgb = RGBColor(0x55, 0x55, 0x55)
-        label.font.size = Pt(10)
-
     # ---- sizing ------------------------------------------------------------
 
     def _resolve_dimensions(self, layout_state: LayoutState) -> tuple[Length, Length]:
-        assert self._picture is not None
         original_width = Length(int(self._picture.width))
         original_height = Length(int(self._picture.height))
         column_width = layout_state.max_width
@@ -212,7 +222,6 @@ class Image(Renderable, RequiresNumbering):
         layout_state: LayoutState,
     ) -> Generator[RenderedInfo | SubRenderable]:
         width, height = self._resolve_dimensions(layout_state)
-        assert self._picture is not None
         self._picture.width = width
         self._picture.height = height
 

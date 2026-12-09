@@ -45,6 +45,7 @@ text escape the opening brace: `\{…}`.
 |---|---|
 | Heading | `#id`, `.unnumbered`, `.appendix` |
 | Image | `#id`, `width`, `height` |
+| Dedicated image page | `page=portrait` or `page=landscape` |
 | Table | `#id`, `widths`, `heights` |
 | Listing, Mermaid, block equation | `#id` |
 | Ordered list | `#id`, `marker` |
@@ -106,6 +107,20 @@ set with the `marker` attribute after a regular list.
 The caption goes in the square brackets. Without sizes the image scales
 automatically; one size preserves proportions. Files are read through the
 configured storage (filesystem by default).
+
+A standalone image with `page=portrait` or `page=landscape` occupies a
+dedicated A4 page. Place it anywhere, including before a title page. The
+whole image fits without cropping, centered on white if the aspect ratios
+differ. The alt text remains an accessible description. Page images have
+no figure caption, page number or report margins. Ordinary pages resume
+the document layout. Use the page attribute on its own without figure
+sizing or numbering attributes.
+
+```markdown
+![Scanned assignment](assignment.png){page=portrait}
+
+![Site plan](plan.png){page=landscape}
+```
 
 ## Tables
 

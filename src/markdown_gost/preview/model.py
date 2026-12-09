@@ -246,12 +246,16 @@ class PreviewBlock:
 class PreviewPage:
     number: int
     blocks: list[PreviewBlock] = field(default_factory=list)
+    geometry: PreviewPageGeometry | None = None
 
     def to_dict(self) -> dict[str, Any]:
-        return {
+        out: dict[str, Any] = {
             "number": self.number,
             "blocks": [block.to_dict() for block in self.blocks],
         }
+        if self.geometry is not None:
+            out["geometry"] = self.geometry.to_dict()
+        return out
 
 
 @dataclass(frozen=True)

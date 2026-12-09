@@ -18,7 +18,7 @@ from markdown_gost.core.parser import parse, walk
 from markdown_gost.core.parser.attrs import parse_size_list
 from markdown_gost.preview_json import JsonPrimitive, JsonValue, asset_url, copy_json_layout
 from markdown_gost.render.bibliography import BibliographyIndex
-from markdown_gost.render.document_factory import _PAGE_SIZES_PORTRAIT
+from markdown_gost.render.document_factory import page_dimensions
 from markdown_gost.render.latex_math import EquationError, latex_to_mathml
 from markdown_gost.render.layout_tracker import LayoutTracker
 from markdown_gost.render.numberer import Numberer
@@ -172,6 +172,7 @@ class _PreviewBuilder:
         self._numberer = Numberer()
         self._index = RenderIndex()
         self._blocks_by_page: dict[int, list[PreviewBlock]] = {1: []}
+        self._page_image_geometries: dict[int, PreviewPageGeometry] = {}
         self._paragraph_count = 0
         self._image_count = 0
         self._list_item_count = 0
@@ -241,7 +242,9 @@ class _PreviewBuilder:
             elif isinstance(node, ast.Equation):
                 self._add_equation(node)
             elif isinstance(node, ast.TemplateBlock):
-                self._add_template(node, document)
+                self._add_template(node, document, has_following_blocks=index + 1 < len(children))
+            elif isinstance(node, ast.PageImage):
+                self._add_page_image(node)
             elif isinstance(node, ast.PageBreak):
                 self._add_page_break()
             elif isinstance(node, ast.AppendixStart):
@@ -304,11 +307,15 @@ class _PreviewBuilder:
                     template_name,
                     "deferred preview rendering failed",
                 )
+        cursor = self._tracker.current_state
+        cursor_page = cursor.page
+        if not cursor.current_page_height and cursor_page - 1 in self._page_image_geometries:
+            cursor_page -= 1
         self._paginate_toc_blocks()
         self._finalize_template_layouts()
         total_pages = max(
             1,
-            self._tracker.current_state.page,
+            cursor_page,
             *(
                 block.page + int(block.kind == "page_break")
                 for blocks in self._blocks_by_page.values()
@@ -317,7 +324,11 @@ class _PreviewBuilder:
         )
         self._index.set_total_pages(total_pages)
         pages = [
-            PreviewPage(number=number, blocks=self._blocks_by_page.get(number, []))
+            PreviewPage(
+                number=number,
+                blocks=self._blocks_by_page.get(number, []),
+                geometry=self._page_image_geometries.get(number),
+            )
             for number in range(1, total_pages + 1)
         ]
         anchors = [
@@ -427,6 +438,23 @@ class _PreviewBuilder:
         self._append_block(block)
         self._tracker.add_height(height)
         self._ensure_page(self._tracker.current_state.page)
+
+    def _add_page_image(self, node: ast.PageImage) -> None:
+        cursor = self._tracker.current_state
+        if cursor.current_page_height or self._blocks_by_page.get(cursor.page):
+            self._tracker.new_page()
+        page = self._tracker.current_state.page
+        self._page_image_geometries[page] = _page_image_geometry(node.orientation)
+        self._append_block(
+            PreviewBlock(
+                kind="page_image",
+                id=f"page-image-{len(self._page_image_geometries)}",
+                page=page,
+                text=node.image.alt,
+                inlines=_preview_inline(node.image),
+            )
+        )
+        self._tracker.new_page()
 
     def _add_table(self, node: ast.Table, *, caption: ast.Caption | None) -> None:
         self._table_count += 1
@@ -874,12 +902,15 @@ class _PreviewBuilder:
         self._tracker.new_page()
         self._ensure_page(self._tracker.current_state.page)
 
-    def _add_template(self, node: ast.TemplateBlock, document: ast.Document) -> None:
+    def _add_template(
+        self, node: ast.TemplateBlock, document: ast.Document, *, has_following_blocks: bool
+    ) -> None:
         context = PreviewTemplateContext(
             config=self._config,
             document_ast=document,
             index=self._index,
             template_name=node.name,
+            has_following_blocks=has_following_blocks,
             _add_block=lambda *args, **kwargs: self._add_template_preview_block(
                 node.name,
                 *args,
@@ -930,6 +961,8 @@ class _PreviewBuilder:
             self._tracker.new_page()
             self._ensure_page(self._tracker.current_state.page)
         page = self._prepare_page_for(height)
+        if kind == "title_page" and 1 < page == len(self._page_image_geometries) + 1:
+            effective_style = {**effective_style, "unnumbered_page": True}
         block = PreviewBlock(
             kind=kind,
             id=block_id or f"template-block-{self._template_block_count}",
@@ -1129,6 +1162,10 @@ class _PreviewBuilder:
         self._blocks_by_page = {}
         for block in rebuilt_blocks:
             self._append_block(block)
+        self._page_image_geometries = {
+            (page + extra_pages if page > original.page else page): geometry
+            for page, geometry in self._page_image_geometries.items()
+        }
 
         rebuilt_templates: list[tuple[str, PreviewBlock]] = []
         for index, (name, block) in enumerate(self._template_blocks):
@@ -1226,9 +1263,7 @@ class _PreviewBuilder:
 
 
 def _page_metrics(config: Config) -> _PageMetrics:
-    width, height = _PAGE_SIZES_PORTRAIT[config.page.size]
-    if config.page.orientation == "landscape":
-        width, height = height, width
+    width, height = page_dimensions(config.page.size, config.page.orientation)
     top = parse_length(config.page.margins.top)
     right = parse_length(config.page.margins.right)
     bottom = parse_length(config.page.margins.bottom)
@@ -1261,6 +1296,20 @@ def _page_geometry(config: Config, metrics: _PageMetrics) -> PreviewPageGeometry
         ),
         content_width=_preview_length(metrics.content_width),
         content_height=_preview_length(metrics.content_height),
+    )
+
+
+def _page_image_geometry(orientation: str) -> PreviewPageGeometry:
+    width, height = map(_preview_length, page_dimensions("A4", orientation))
+    zero = _preview_length(Length(0))
+    return PreviewPageGeometry(
+        page_size="A4",
+        orientation=orientation,
+        width=width,
+        height=height,
+        margins=PreviewMargins(top=zero, right=zero, bottom=zero, left=zero),
+        content_width=width,
+        content_height=height,
     )
 
 

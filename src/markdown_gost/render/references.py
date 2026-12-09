@@ -18,9 +18,26 @@ def text_of(node: ast.Node) -> str:
     return "".join(text_of(child) for child in getattr(node, "children", []))
 
 
+def _normalize_scan_boundaries(children: list[ast.BlockNode]) -> list[ast.BlockNode]:
+    blocks: list[ast.BlockNode] = []
+    breaks: list[ast.PageBreak] = []
+    for node in children:
+        if isinstance(node, ast.PageBreak):
+            if not blocks or not isinstance(blocks[-1], ast.PageImage):
+                breaks.append(node)
+            continue
+        if not isinstance(node, ast.PageImage):
+            blocks.extend(breaks)
+        breaks.clear()
+        blocks.append(node)
+    blocks.extend(breaks)
+    return blocks
+
+
 def prepare_document(document: ast.Document, config: Config) -> ast.Document:
-    """Resolve forward references without mutating the caller's AST."""
+    """Normalize layout and resolve references without mutating the caller's AST."""
     document = deepcopy(document)
+    document.children = _normalize_scan_boundaries(document.children)
     numberer = Numberer()
     targets: dict[str, str] = {}
     captioned = False

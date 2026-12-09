@@ -75,6 +75,7 @@ class TemplateContext:
     document_ast: ast.Document = field(default_factory=ast.Document)
     storage: Storage | None = None
     allow_remote_logos: bool = False
+    has_following_blocks: bool = False
 
 
 def register(

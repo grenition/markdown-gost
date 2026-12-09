@@ -8,10 +8,13 @@ from docx.document import Document
 from docx.enum.text import WD_PARAGRAPH_ALIGNMENT
 from docx.oxml import OxmlElement
 from docx.oxml.ns import qn
+from docx.oxml.text.paragraph import CT_P
 from docx.shared import Cm, Length, Parented
+from docx.text.paragraph import Paragraph
 
 from markdown_gost.render.layout_tracker import LayoutTracker
 from markdown_gost.render.numberer import Numberer
+from markdown_gost.render.page_sections import apply_page_image_sections
 from markdown_gost.render.render_index import RenderIndex
 from markdown_gost.renderable._oxml import create_element
 from markdown_gost.renderable.base import (
@@ -20,6 +23,7 @@ from markdown_gost.renderable.base import (
     RequiresNumbering,
     SubRenderable,
 )
+from markdown_gost.renderable.page_image import PageImage
 
 if TYPE_CHECKING:
     from markdown_gost.renderable.appendix import Appendix
@@ -92,6 +96,8 @@ class Renderer:
 
         self.previous_rendered: RenderedInfo | None = None
         self._to_new_page: list[Renderable] = []
+        self._page_images: dict[CT_P, PageImage] = {}
+        self._after_page_image = False
 
     @property
     def numberer(self) -> Numberer:
@@ -112,7 +118,9 @@ class Renderer:
         # Завершаем первый проход: фиксируем фактическое число страниц.
         # ``layout_tracker.current_state.page`` — текущая «активная» страница;
         # если последний элемент не дотянул до её низа, она всё равно учтена.
-        self._index.set_total_pages(self.layout_tracker.current_state.page)
+        self._index.set_total_pages(
+            self.layout_tracker.current_state.page - int(self._after_page_image)
+        )
 
         # Второй проход: даём renderable'ам возможность подставить значения
         # из index (например, total_pages в footer-плейсхолдер). Дефолтная
@@ -120,10 +128,16 @@ class Renderer:
         for renderable in renderables:
             renderable.post_process(self._index, self._document)
 
+        if self._page_images:
+            apply_page_image_sections(self._document, self._page_images)
+
         if self._hook is not None:
             self._hook.after_rendered()
 
     def render(self, renderable: Renderable) -> None:
+        if isinstance(renderable, PageImage):
+            self._render_page_image(renderable)
+            return
         self._sync_appendix_mode(renderable)
         # Пустая ``numbering_category`` — instance-level opt-out из нумерации
         # (например, ``ast.Listing`` без подписи не получает номер).
@@ -181,6 +195,29 @@ class Renderer:
         self._record_in_index(
             renderable, first_added_element, placed_page, number
         )
+
+    def _render_page_image(self, image: PageImage) -> None:
+        self._flush_to_new_page()
+        previous = self.previous_rendered.docx_element if self.previous_rendered else None
+        if isinstance(previous, Paragraph) and not previous.text.strip() and previous._p.xpath(
+            "./w:r/w:br[@w:type='page']"
+        ) and any(sibling.tag in {qn("w:p"), qn("w:tbl")} for sibling in previous._p.itersiblings(
+            preceding=True
+        )):
+            # The preceding break may have come from a cover or TOC template.
+            previous._p.getparent().remove(previous._p)
+            self.layout_tracker.start_current_page()
+        elif self.layout_tracker.current_state.current_page_height:
+            self.layout_tracker.new_page()
+
+        state = self.layout_tracker.current_state
+        (info,) = image.render(None, state)
+        self._add(info.docx_element, info.height)
+        self._page_images[info.docx_element._p] = image
+        self._record_in_index(image, info.docx_element, state.page, None)
+        self.layout_tracker.finish_page_image()
+        self.previous_rendered = None
+        self._after_page_image = True
 
     def _flush_to_new_page(self) -> None:
         while self._to_new_page:
@@ -354,6 +391,7 @@ class Renderer:
         body = cast(Any, self._document)._body
         body._element.append(cast(Any, element)._element)
         self.layout_tracker.add_height(height)
+        self._after_page_image = False
 
         if self._hook is not None:
             self._hook.add(element, height)
