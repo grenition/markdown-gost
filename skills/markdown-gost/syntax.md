@@ -228,7 +228,7 @@ reviewers:
   - label: Senior lecturer
     names: [Grigoriev G.G.]
 city: MOSCOW
-year: 2026
+year: "2026"
 :::
 
 ::: {.template name="content" title="TABLE OF CONTENTS" depth=3 dot_leader=true}
