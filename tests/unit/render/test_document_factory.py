@@ -56,12 +56,19 @@ def test_normal_style_alignment_and_indent(config):
     assert style.paragraph_format.space_after == Pt(0)
 
 
-@pytest.mark.parametrize(("level", "letter_space"), [(1, None), (2, "60"), (3, "60")])
-def test_gost_heading_spacing(config, level, letter_space):
-    style = build_document(config).styles[f"Heading {level}"]
-    spacing = style.element.find(f"{qn('w:rPr')}/{qn('w:spacing')}")
-    assert (spacing.get(qn("w:val")) if spacing is not None else None) == letter_space
-    assert style.paragraph_format.space_after == Pt(24.2)
+def test_gost_heading_spacing(config):
+    styles = build_document(config).styles
+    for level in range(1, 7):
+        style = styles[f"Heading {level}"]
+        assert style.element.find(f"{qn('w:rPr')}/{qn('w:spacing')}") is None
+    for level in (1, 2, 3):
+        assert styles[f"Heading {level}"].paragraph_format.space_after == Pt(24.2)
+
+
+def test_heading_letter_spacing_override(config):
+    config.headings.levels[2].letter_spacing = "3pt"
+    style = build_document(config).styles["Heading 2"]
+    assert style.element.xpath("w:rPr/w:spacing/@w:val") == ["60"]
 
 
 def test_heading_1_is_bold(config):

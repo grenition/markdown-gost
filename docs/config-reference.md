@@ -105,7 +105,7 @@ Courier New кеглем основного текста или на 1–2 pt м
 | `bold` | `bool` | `true` |
 | `italic` | `bool` | `false` |
 | `uppercase` | `bool` | `false` |
-| `letter_spacing` | `str` | `0pt` (в пресете ГОСТ `3pt` для уровней 2 и 3) |
+| `letter_spacing` | `str` | `0pt` |
 | `alignment` | `Alignment` | `left` |
 | `space_before` | `str` | `0pt` |
 | `space_after` | `str` | `0pt` |

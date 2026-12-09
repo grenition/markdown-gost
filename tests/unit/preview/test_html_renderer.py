@@ -186,12 +186,20 @@ def test_gost_heading_and_equation_spacing() -> None:
     assert abstract.style["uppercase"] is True
     assert section.number == "1"
     assert section.style["indent_first_line"] == "1.25cm"
-    assert section.style["letter_spacing"] == "0pt"
     for heading in [section, subsection, point]:
         assert heading.style["space_after"] == "24.2pt"
-    assert subsection.style["letter_spacing"] == point.style["letter_spacing"] == "3pt"
+    assert all(heading.style["letter_spacing"] == "0pt" for heading in (section, subsection, point))
     equation = next(block for block in blocks if block.kind == "equation")
     assert equation.style["padding_before"] == equation.style["padding_after"] == "24.2pt"
+
+
+def test_heading_letter_spacing_override_is_scoped_to_its_level() -> None:
+    config = _config("overrides:\n  headings:\n    levels:\n      2: {letter_spacing: 3pt}\n")
+    markdown = "\n\n".join(f"{'#' * level} Section" for level in range(1, 7))
+    model = build_preview_model(markdown, config)
+    headings = [block for page in model.pages for block in page.blocks if block.kind == "heading"]
+    spacing = [h.style["letter_spacing"] for h in headings]
+    assert spacing == ["0pt", "3pt", "0pt", "0pt", "0pt", "0pt"]
     assert "letter-spacing: 3pt;" in render_preview_html(model)
 
 

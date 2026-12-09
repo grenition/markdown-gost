@@ -43,7 +43,6 @@ headings:
       alignment: left
       space_before: 12pt
       space_after: 24.2pt
-      letter_spacing: 3pt
       keep_with_next: true
       indent_first_line: 1.25cm
     3:
@@ -52,7 +51,6 @@ headings:
       alignment: left
       space_before: 12pt
       space_after: 24.2pt
-      letter_spacing: 3pt
       keep_with_next: true
       indent_first_line: 1.25cm
   structural:
