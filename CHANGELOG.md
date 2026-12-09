@@ -1,6 +1,16 @@
 # CHANGELOG
 
 
+## v1.4.0 (2026-12-09)
+
+### Features
+
+- **images**: Support full-page A4 scans ([#19](https://github.com/grenition/markdown-gost/pull/19),
+  [`459cc1c`](https://github.com/grenition/markdown-gost/commit/459cc1c010ecfe577217f02ae63e7e8763f866ef))
+
+Closes #18
+
+
 ## v1.3.0 (2026-12-09)
 
 ### Features
