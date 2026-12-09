@@ -29,7 +29,7 @@ from .pandoc_runner import PandocRunner
 from .pdf_prepass import pdf_to_docx
 from .postprocessor import postprocess
 from .result import ImageRef, ImportContext, ImportResult
-from .semantic_docx import prepare_pandoc_input
+from .semantic_docx import prepare_pandoc_input, restore_literal_backgrounds
 
 # Match ![alt](url ...trailing) — group 2 is the bare URL token, group 3 is
 # everything after the URL up to and including the closing paren (titles,
@@ -80,13 +80,17 @@ def _import_docx(
             scan_fallbacks[_LISTING_STAGE] = 1
 
         media_dir = work_path / "media"
-        pandoc_input = prepare_pandoc_input(checked_docx, work_path / "semantic.docx", ctx.limits)
+        pandoc_input, literal_brace = prepare_pandoc_input(
+            checked_docx, work_path / "semantic.docx", ctx.limits
+        )
         raw_markdown = PandocRunner(limits=ctx.limits).run(pandoc_input, media_dir)
         rewritten, images, fallbacks = _process_images(raw_markdown, media_dir, ctx)
 
         markdown, post_fallbacks = postprocess(
             rewritten, monospace_ranges=ctx.metadata.get("monospace_ranges")
         )
+        if literal_brace is not None:
+            markdown = restore_literal_backgrounds(markdown, literal_brace)
         if recover_pdf_text and _looks_empty(markdown):
             recovered = _recover_pdf_prepass_markdown(checked_docx)
             if recovered:

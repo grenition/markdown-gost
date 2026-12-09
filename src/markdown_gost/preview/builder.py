@@ -1775,6 +1775,7 @@ def _preview_table_rows(
                 ),
                 align=cell.align,
                 header=cell.header,
+                background=cell.background,
             )
             for cell in row.cells
         ]

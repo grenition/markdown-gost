@@ -480,10 +480,15 @@ def _render_table_cell(
     asset_resolver: AssetResolver | None,
 ) -> str:
     attrs: list[str] = []
+    styles: list[str] = []
     if cell.align:
         safe_align = escape(cell.align, quote=True)
         attrs.append(f'data-align="{safe_align}"')
-        attrs.append(f'style="text-align: {safe_align};"')
+        styles.append(f"text-align: {safe_align};")
+    if cell.background is not None and re.fullmatch(r"#[0-9A-Fa-f]{6}", cell.background):
+        styles.append(f"background-color: {cell.background};")
+    if styles:
+        attrs.append(f'style="{" ".join(styles)}"')
     if cell.col_span != 1:
         attrs.append(f'colspan="{escape(str(cell.col_span), quote=True)}"')
     if cell.row_span != 1:

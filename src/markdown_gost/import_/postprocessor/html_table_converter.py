@@ -33,6 +33,7 @@ from __future__ import annotations
 import re
 from html.parser import HTMLParser
 
+from ..semantic_docx import split_cell_background
 from ._common import CODE_FENCE_RE, bump_fallback
 
 STAGE = "html_table"
@@ -116,7 +117,7 @@ class _Cell:
         self.fmt_stack: list[tuple[str, str, int]] = []
 
     def text(self) -> str:
-        raw = "".join(self.parts)
+        raw, background = split_cell_background("".join(self.parts))
         # Collapse whitespace runs and trim, then normalise the ` / `
         # separators we synthesised for ``<br>`` and multi-``<p>`` cells:
         # strip leading/trailing slashes and collapse runs (an empty
@@ -124,7 +125,8 @@ class _Cell:
         collapsed = _INLINE_WS_RE.sub(" ", raw).strip()
         collapsed = _SLASH_RUN_RE.sub("/", collapsed)
         collapsed = collapsed.strip(" /").strip()
-        return collapsed.replace("|", r"\|")
+        content = collapsed.replace("|", r"\|")
+        return " ".join(filter(None, (content, background)))
 
 
 class _TableParser(HTMLParser):
