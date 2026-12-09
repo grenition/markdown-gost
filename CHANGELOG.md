@@ -1,6 +1,17 @@
 # CHANGELOG
 
 
+## v1.2.1 (2026-12-09)
+
+### Bug Fixes
+
+- **reports**: Use normal spacing in subsection headings
+  ([#15](https://github.com/grenition/markdown-gost/pull/15),
+  [`b0849bb`](https://github.com/grenition/markdown-gost/commit/b0849bb6c44a71260e3303a30f52734ac754fa65))
+
+Closes #14
+
+
 ## v1.2.0 (2026-12-09)
 
 ### Features
