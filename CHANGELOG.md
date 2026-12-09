@@ -1,6 +1,17 @@
 # CHANGELOG
 
 
+## v1.3.0 (2026-12-09)
+
+### Features
+
+- **tables**: Preserve per-cell background colors across document formats
+  ([#17](https://github.com/grenition/markdown-gost/pull/17),
+  [`eb8389f`](https://github.com/grenition/markdown-gost/commit/eb8389ff31878cede398741b3fd9fc86f95a57e0))
+
+Closes #16
+
+
 ## v1.2.1 (2026-12-09)
 
 ### Bug Fixes
