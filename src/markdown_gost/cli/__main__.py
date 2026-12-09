@@ -1,7 +1,7 @@
-"""markdown-gost CLI (T020).
+"""CLI for the ``convert``, ``validate``, and ``import`` commands.
 
-Commands: ``convert``, ``validate``. Exit codes: ``0`` ok, ``1`` user error
-(config/parse), ``2`` system error / usage error.
+Exit code 0 means success, 1 means an input error, and 2 means a system
+or command usage error.
 """
 
 from __future__ import annotations

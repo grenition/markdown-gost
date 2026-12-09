@@ -1,10 +1,4 @@
-"""Юнит-тесты на schema-поля spacing для блок-элементов (T013b).
-
-Поля ``space_before`` и ``space_after`` появились в:
-- ``Table`` — управление отступом до подписи и после таблицы
-- ``Listing`` — wired в T014, schema-поля уже сейчас (zero-impact)
-- ``CaptionStyle`` — для всех категорий captions (image/table/listing)
-"""
+"""Проверка настроек отступов блоков и подписей."""
 
 from __future__ import annotations
 

@@ -52,7 +52,6 @@ def test_factory_dispatches_page_break(document, config):
 
 
 def test_factory_dispatches_equation(document, config):
-    """``ast.Equation`` теперь — собственный Equation-renderable (T015)."""
     from markdown_gost.renderable.equation import Equation
 
     f = RenderableFactory(document, config, Numberer())
@@ -64,10 +63,6 @@ def test_factory_dispatches_equation(document, config):
 
 def test_factory_unsupported_node_emits_stub_paragraph(document, config):
     f = RenderableFactory(document, config, Numberer())
-    # ast.Mermaid ещё не поддерживается рендером — должна вернуться
-    # stub-плашка с указанием типа. ast.Listing/ast.Equation теперь имеют
-    # собственный renderable (T014/T015), для stub-проверки используем
-    # Mermaid (ждёт T024).
     doc_ast = ast.Document(children=[ast.Mermaid(code="graph TD; a-->b")])
     rendered = f.create_all(doc_ast)
     assert len(rendered) == 1

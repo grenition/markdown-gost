@@ -6,8 +6,9 @@ license: MIT
 
 # markdown-gost
 
-Markdown → GOST 7.32 DOCX/PDF converter with an HTML preview engine.
-Full normative syntax: read `syntax.md` in this skill directory.
+Use the CLI to convert Markdown to DOCX or PDF and to import either format.
+The [syntax reference](syntax.md) covers attributes, captions, containers
+and validation errors.
 
 ## CLI
 
@@ -21,9 +22,10 @@ markdown-gost import legacy.docx -o imported.md      # needs pandoc >= 2.19
 markdown-gost import legacy.pdf -o imported.md       # needs pandoc + unoserver
 ```
 
-Config: `--config` accepts a YAML file or a built-in preset name
-(`gost-7-32-2017`; in YAML: `preset: gost-7-32-2017`). PDF needs a running
-unoserver (`UNOSERVER_HOST`/`UNOSERVER_PORT`, default 127.0.0.1:2003).
+For custom formatting, pass a YAML file with `preset: gost-7-32-2017` and
+an `overrides` mapping. PDF export and import need a running unoserver.
+Set `UNOSERVER_HOST` and `UNOSERVER_PORT` to change the default endpoint
+`127.0.0.1:2003`.
 
 ## Syntax cheat sheet
 
@@ -71,7 +73,3 @@ title: Practice report
 ::: {.page-break}
 :::
 ````
-
-Everything else — attributes grammar, container nesting, error rules —
-is in `syntax.md` next to this file (the single source of truth,
-shared with the repository).

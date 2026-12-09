@@ -1,10 +1,4 @@
-"""AST → список :class:`Renderable`.
-
-Поддерживает Paragraph/Heading/PageBreak/List/Image/Table (T012/T013) и
-``TemplateBlock`` (T022) — последний делегирует в реестр шаблонов.
-Остальные блочные узлы (Mermaid и т.п.) пока возвращаются как красная
-stub-плашка.
-"""
+"""Преобразует узлы AST в Renderable и передаёт блоки шаблонов в реестр."""
 
 from __future__ import annotations
 
@@ -164,11 +158,8 @@ class RenderableFactory:
             )
             return render_template(node.name, dict(node.params), ctx)
         if isinstance(node, ast.Caption):
-            # Подпись без следующего за ней объекта — игнорируем (вряд ли
-            # имеет визуальный смысл сама по себе; в будущем можно отдать
-            # как обычный параграф).
+            # Подпись без связанного объекта пропускается.
             return None
-        # Не поддерживаемые в T012 блоки — stub-плашка с указанием типа.
         return self._unsupported_stub(node)
 
     def _create_table(self, node: ast.Table, caption: ast.Caption | None) -> Table:

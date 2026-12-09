@@ -87,9 +87,6 @@ def test_syntax_md_short_and_long_templates():
     doc = _examples(text)
     tpls = [n for n in _walk(doc) if isinstance(n, ast.TemplateBlock)]
     assert any(t.name == "content" and t.params["depth"] == 3 for t in tpls)
-    # Длинная форма обязана быть распознана отдельным узлом, даже если YAML
-    # внутри (как в текущем примере) семантически невалидный — параметры
-    # тогда останутся пустыми, но узел должен существовать.
     titlepage = [t for t in tpls if t.name == "titlepage-university"]
     assert len(titlepage) == 1
 

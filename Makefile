@@ -32,8 +32,8 @@ test-integration:
 test-screenshot:
 	poetry run pytest tests/screenshot -v -rs
 
-# Strict native HTML preview calibration against committed DOCX→PDF oracles.
-# Unlike test-screenshot this retains artifacts for every compared page.
+# Compare the HTML preview with committed DOCX-to-PDF references.
+# Keep artifacts for every page.
 HTML_CALIBRATION_REFERENCE ?= tests/screenshot/html-calibration-reference.json
 test-html-calibration:
 	MARKDOWN_GOST_HTML_STRICT_RUNTIME=1 poetry run python tests/screenshot/html_calibration.py \
@@ -45,14 +45,11 @@ test-import-golden:
 test-import-roundtrip:
 	poetry run pytest tests/import/roundtrip -v
 
-# Smoke: real "dirty" docx fixtures. Fixtures are NOT committed to git
-# (see tests/import/smoke/README.md) — missing cases skip instead of failing.
+# Smoke imports use local DOCX fixtures. Missing fixtures are skipped.
 test-import-smoke:
 	poetry run pytest tests/import/smoke -v
 
-# Regenerate expected.pdf for every screenshot case from the current pipeline
-# output. Run only after a deliberate, verified rendering change. Commit the
-# diff afterwards.
+# Regenerate screenshot PDFs after a deliberate, verified rendering change.
 screenshot-baseline:
 	MARKDOWN_GOST_UPDATE_BASELINES=1 poetry run pytest tests/screenshot -v
 
@@ -83,9 +80,7 @@ TEST_IMAGE ?= markdown-gost:test
 build:
 	docker build -f docker/Dockerfile -t $(IMAGE) .
 
-# Full test suite inside the test image: the entrypoint starts unoserver
-# (LibreOffice) before pytest, so integration and screenshot tests run
-# against the same rendering stack that ships to production.
+# Run the full suite with the same LibreOffice stack as the runtime image.
 test-in-docker:
 	docker build -f docker/Dockerfile --target test -t $(TEST_IMAGE) .
 	docker run --rm $(TEST_IMAGE)

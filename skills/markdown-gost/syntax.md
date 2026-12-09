@@ -1,33 +1,23 @@
 # Syntax
 
-This file is the normative syntax contract and the executable example
-corpus in one. The unit suite parses every fenced `markdown` block below
-(`tests/unit/parser/test_full_corpus.py`), so documented constructs are
-proven to parse — a construct without a live example here is not covered.
-
-Status: this is the only supported syntax. Numbering, fonts, spacing and
-layout are chosen by the YAML config with presets — no GOST rule is part
-of the grammar.
+This reference defines the supported Markdown syntax. The parser tests read
+the fenced `markdown` examples in this file. Include an example for each
+new construct.
 
 ## Principles
 
-1. Content is written in plain Markdown. Meanings of its constructs are
-   never redefined for layout: `---` is a thematic break, `*…*` is
-   emphasis, list nesting comes from indentation. A blank line does not
-   restart a list.
-2. The base is CommonMark with GFM tables and strikethrough. On top of it
-   we add TeX math, attributes, captions, object references and
-   containers.
-3. An existing Markdown element is refined with attributes. A container
-   exists for generated insertions or block groups — not for every image
-   or table.
-4. The author writes meaning, the system produces numbers and layout.
-5. One need — one notation. New capabilities extend the shared mechanisms
-   instead of adding a new prefix per case.
-6. Unknown or inapplicable attributes, duplicate IDs, broken containers
-   and unresolvable auto-references are errors, never silent content loss.
-7. Source code, inline code and escaped text are never interpreted as
-   extensions. Images are FS/storage references, not embedded data.
+- Write content in CommonMark with GFM tables and strikethrough. The engine
+  adds TeX math, attributes, captions, references and containers. The YAML
+  preset controls numbering, fonts, spacing and layout.
+- Keep ordinary Markdown meanings: `---` is a thematic break, `*…*` is
+  emphasis and indentation controls list nesting. A blank line alone does
+  not restart a list.
+- Use attributes on existing elements. Use containers for generated content
+  or groups of blocks. Extend these forms when adding syntax.
+- Unknown or inapplicable attributes, duplicate IDs, broken containers and
+  unresolved auto-references produce errors.
+- Code and escaped text remain literal. An image refers to a file or storage
+  key. Embedded image payloads are unsupported.
 
 ## Attributes
 
@@ -36,9 +26,9 @@ names start with a letter or `_`, then letters, digits, `_`, `-`. An ID is
 unique across the document; bibliography keys have a separate namespace.
 A repeated ID, role or key in one block is an error.
 
-Attributes on a heading line apply to the heading; right after an image —
-to the image. A standalone attribute line directly after a block applies
-to that block and cannot skip over another content block. For literal
+Place heading attributes at the end of the heading line and image attributes
+immediately after the image. A standalone attribute line applies to the
+preceding block and cannot skip over another content block. For literal
 text escape the opening brace: `\{…}`.
 
 | Element | Attributes |
@@ -74,7 +64,7 @@ and code allowed inside. Bold, italic and strikethrough stay `**…**`,
 
 ## Preparation
 
-**[Important condition]{.underline}: keep the source data intact.
+**[Important condition]{.underline}**: keep the source data intact.
 
 1. Prepare the data.
    1. Validate the format.
@@ -92,8 +82,8 @@ and code allowed inside. Bold, italic and strikethrough stay `**…**`,
 ```
 
 `.unnumbered` removes the visible number. Indentation defines list
-nesting; `1)` keeps the parenthesised delimiter. A different list is
-started by a paragraph or an HTML comment between them. Letter style is
+nesting; `1)` keeps the parenthesised delimiter. To start a separate list, insert a paragraph or an HTML comment
+between the lists. Letter style is
 set with the `marker` attribute after a regular list.
 
 ## Images
@@ -329,4 +319,4 @@ Update this file and the acceptance tests first, then the parser,
 validation, import and affected outputs. Unit tests, lint and typecheck
 are mandatory, plus whatever integration checks the change touches.
 Rendering changes pass the screenshot gate; a failure requires manual
-review — regenerating baselines to hide a diff is forbidden.
+review. Update baselines only for deliberate changes after inspecting the diff.

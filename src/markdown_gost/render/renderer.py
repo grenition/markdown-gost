@@ -29,8 +29,7 @@ if TYPE_CHECKING:
     from markdown_gost.renderable.appendix import Appendix
     from markdown_gost.renderable.heading import Heading
 
-# Bottom margin used for the layout area when the document does not specify one
-# explicitly. Matches the legacy renderer; will become configurable in T010+.
+# Fallback bottom margin for documents without an explicit value.
 _DEFAULT_BOTTOM_MARGIN: Length = Cm(1.86)
 
 
@@ -49,18 +48,11 @@ def _create_page_field() -> Any:
 
 
 class Renderer:
-    """Walks a list of :class:`Renderable` objects and writes them into a docx.
+    """Place renderables in a DOCX and track page breaks.
 
-    Responsibilities:
-
-    * keep a :class:`LayoutTracker` in sync with the appended elements;
-    * detect "this won't fit on the current page" and flush before placing;
-    * carry a queue of renderables explicitly deferred to the next page
-      (via :class:`SubRenderable.add_to_new_page`);
-    * allocate cross-reference numbers for :class:`RequiresNumbering` items;
-    * собирать :class:`RenderIndex` за первый проход (T016) — заголовки,
-      нумерованные объекты, фактическое число страниц — и вызывать
-      :meth:`Renderable.post_process` на втором проходе.
+    The first pass assigns reference numbers and builds the render index.
+    The second pass passes the completed index to each renderable's
+    post_process hook.
     """
 
     def __init__(
@@ -87,8 +79,7 @@ class Renderer:
         max_width = Length(page_width - left_margin - right_margin)
         self.layout_tracker = LayoutTracker(max_height, max_width)
 
-        # Page number in the footer. Done unconditionally because it is part of
-        # the GOST template baseline; T010+ will make this configurable.
+        # The GOST footer always includes a page number.
         footer_paragraph = document.sections[0].footer.paragraphs[0]
         footer_paragraph.paragraph_format.first_line_indent = 0
         footer_paragraph.alignment = WD_PARAGRAPH_ALIGNMENT.CENTER
