@@ -1,63 +1,38 @@
-# AGENTS.md — markdown-gost
+# markdown-gost contributor guide
 
-## Map
+## Repository map
 
-- `src/markdown_gost/` — package (src-layout; tests run against the installed copy)
-- `src/markdown_gost/preview/` — HTML preview; **mirrors DOCX rendering semantics**
-  (list markers, caption spacing, inline-code style) — see Rule 6
-- `skills/markdown-gost/syntax.md` — normative syntax contract **and** executable corpus
-- `tests/` — `unit/` fast, `integration/` (unoserver/pandoc), `import/` (golden, roundtrip), `screenshot/` pixel gate
-- `docker/` — image (Dockerfile + entrypoint with unoserver)
-- `skills/markdown-gost/` — installable agent skill (see sync test)
+- `src/markdown_gost/` contains the installable Python package.
+- `renderable/` and `preview/` inside the package implement DOCX rendering and HTML preview. Keep their layout decisions in sync.
+- [skills/markdown-gost](skills/markdown-gost) contains the installable agent skill. Its [syntax reference](skills/markdown-gost/syntax.md) doubles as an executable parser corpus.
+- `tests/unit/`, `tests/integration/`, `tests/import/` and `tests/screenshot/` cover the parser and engine, external tools, document import and rendered pages.
+- `docker/` contains the engine image and the entrypoint that starts unoserver.
 
-## Commands
+## Development
 
 ```bash
-poetry install
-make test-unit          # fast
-make test-integration   # needs unoserver + pandoc (or make test-in-docker)
-make test-screenshot    # pixel-diff merge gate
-make test-html-calibration  # HTML preview parity vs DOCX baselines (docker-able too)
+make install                # install dependencies and the commit-msg hook
+make test-unit
 make lint typecheck
-make test-in-docker     # full suite inside the test image
+make test-integration       # requires unoserver and Pandoc for integration cases
+make test-screenshot        # compare rendered pages against baselines
+make test-html-calibration  # compare HTML preview against the DOCX references
+make test-in-docker         # run pytest in the test image
 ```
 
-## Rules
+## Change rules
 
-1. Syntax changes: update `skills/markdown-gost/syntax.md` and the acceptance tests FIRST,
-   then the parser. Fenced `markdown` blocks in that file are parsed by
-   `tests/unit/parser/test_full_corpus.py` — a construct without a live
-   example there is not covered.
-2. Screenshot suite is the merge gate. On failure: stop, review the
-   rendered diff manually. Regenerate baselines
-   (`MARKDOWN_GOST_UPDATE_BASELINES=1`) only for deliberate, reviewed
-   rendering changes — never to make a diff disappear.
-3. No GOST rule is hardcoded: layout, numbering and captions live in the
-   YAML config with presets (`src/markdown_gost/config/presets/`).
-4. Images and logos are references (paths/URLs/storage keys), never
-   inline payloads.
-5. Tests before implementation; unit + lint + typecheck green before done.
-6. Preview parity: `preview/builder.py` duplicates rendering decisions (list
-   markers/formats, indents, caption/heading spacing, inline-code style).
-   Any change to `renderable/` or preset layout values must land with the
-   matching preview change in the same commit, and `make
-   test-html-calibration` must pass (or its reference regenerated for
-   deliberate, reviewed changes).
+1. For a syntax change, update the reference and acceptance tests first. The corpus test parses every fenced `markdown` example in the reference.
+2. The screenshot suite gates merges. If it fails, stop and inspect the rendered diff. Set `MARKDOWN_GOST_UPDATE_BASELINES=1` only for deliberate rendering changes after review.
+3. Put GOST layout, numbering and caption rules in the YAML configuration and presets under `src/markdown_gost/config/presets/`.
+4. Reference images and logos by path, URL or storage key. Do not embed image payloads.
+5. Write tests before implementation. Unit tests, lint and type checking must pass.
+6. When changing rendering or preset layout, update the matching HTML preview in the same commit. Check list markers, indentation, caption and heading spacing, and inline code. `make test-html-calibration` must pass. Regenerate its reference only for deliberate, reviewed changes.
 
-## Style
-
-Write everything short: docs, comments, commit messages, code. Brevity is
-a feature, not a courtesy. Conventional commits — enforced by the
-commit-msg hook (`make install` enables it) and re-checked by CI on PRs.
+Keep docs, comments, code and commit messages concise. Use conventional commits. The commit hook and PR workflow check commit messages.
 
 ## Releases
 
-`grenition/docs-platform` owns the converter HTTP service. Keep reusable
-conversion and preview behavior in `markdown-gost`. For cross-repo changes,
-link the leaf issues, release the engine first, then update the platform's
-image pin and run its required checks and full-stack E2E suite.
+This repository owns the engine. `grenition/docs-platform` owns the converter HTTP service. For changes that require both, link the leaf issues, release the engine first, then update the platform image pin and run its required checks and full-stack E2E suite.
 
-Automated by python-semantic-release on push to main: `feat` → minor,
-`fix`/`perf` → patch, `feat!` or a `BREAKING CHANGE` footer → major
-(even at 0.x). Versions are stamped into `pyproject.toml` and
-`__version__` automatically — never bump or tag manually.
+On a push to `main`, python-semantic-release reads the commits and updates `pyproject.toml`, `__version__` and the Git tag. A `feat` triggers a minor release, `fix` or `perf` a patch, and a breaking change a major release, including at 0.x. Leave version bumps and tags to the release workflow.

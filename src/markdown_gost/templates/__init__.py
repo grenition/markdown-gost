@@ -1,21 +1,17 @@
-"""Реестр шаблонов оформления (T022).
+"""Реестр шаблонов оформления.
 
-Шаблон — это именованная единица вёрстки (титульник, оглавление, разделитель),
-вызываемая из markdown через ``---name`` (см. ``ast.TemplateBlock``). Реестр
-абстрагирован от способа реализации: поверх низкоуровневого ``register`` могут
-жить декларативные провайдеры и автоматический extractor из пользовательских
-DOCX (post-MVP). См. ``docs/templates-guide.md``.
+Атрибут ``name`` контейнера ``.template`` выбирает шаблон из реестра.
+Запись содержит функцию рендера DOCX, схему параметров и необязательную
+функцию предпросмотра.
+Встроенные шаблоны регистрируются при импорте модуля.
 
-Публичный API::
+::
 
-    register(name, render_fn, schema)   # регистрация
-    list_templates()                    # имена всех шаблонов
-    render_template(name, params, parent)  # AST → Renderable
-    schema_from_yaml(path)              # собрать pydantic-модель из schema.yaml
-    TemplateContext(document, config)   # контекст рендера, передаётся в render_fn
-
-Все известные шаблоны импортируются здесь же — по принципу «явная регистрация
-через import» (см. T022). Реальные шаблоны добавляются в T023.
+    register(name, render_fn, schema)
+    list_templates()
+    render_template(name, params, parent)
+    schema_from_yaml(path)
+    TemplateContext(document, config)
 """
 
 from __future__ import annotations
@@ -91,10 +87,9 @@ def register(
     строка вида ``"package.module:attr"`` для отложенного импорта (полезно,
     чтобы не тащить тяжёлые зависимости шаблона при `import markdown_gost`).
 
-    ``schema`` — pydantic-модель параметров. Получить её можно либо вручную
-    (subclass ``BaseModel``), либо через :func:`schema_from_yaml`. Список
-    параметров живёт **только** в schema — дублировать его в ``render.py``
-    запрещено (см. notes T022).
+    Схема параметров задаётся подклассом ``BaseModel`` или загружается
+    через :func:`schema_from_yaml`. Функция рендера использует эту схему
+    как единственный источник списка параметров.
     """
 
     _registry._store(name, render_fn, schema, preview_fn=preview_fn)
@@ -115,9 +110,8 @@ def list_templates() -> list[str]:
 def get_template_schema(name: str) -> type[BaseModel] | None:
     """Вернуть pydantic-модель параметров шаблона.
 
-    Используется HTTP API (T027) для генерации JSON Schema. ``None`` если
-    шаблона с таким именем нет — без исключения, чтобы вызывающий мог сам
-    решить, как реагировать (404 в API, плейсхолдер в рендере).
+    HTTP API использует модель для генерации JSON Schema.
+    Для неизвестного имени возвращается ``None``.
     """
 
     template = _registry._get(name)

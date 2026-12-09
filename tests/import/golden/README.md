@@ -1,86 +1,43 @@
-# Import golden tests (T038)
+# Import golden tests
 
-Snapshot tests for the DOCX → markdown import pipeline. Each fixture is a
-self-contained directory; the harness runs `import_docx()` against
-`input.docx` and diffs the resulting markdown against `expected.md`.
+The harness runs `import_file()` on each case's committed `input.docx`
+or `input.pdf`. It prefers the PDF if both are present. It compares the
+result with `expected.md` and the extracted image names with the filenames
+in `expected_files/`, when present.
 
-The syntax contract is [skills/markdown-gost/syntax.md](../../../skills/markdown-gost/syntax.md).
-Comparison is exact except for Pandoc-version-dependent padding after top-level
-bullet markers and inside pipe tables (including separator dash counts).
-Those differences are accepted only when the parsed AST is also identical.
-Text, code, nesting, cell contents, alignment and attributes remain checked.
-The comparison unit tests exercise both accepted padding and rejected changes.
+Markdown must match exactly except for Pandoc-dependent spaces after
+top-level bullet markers and padding inside pipe tables, including the
+number of dashes in separators. Those differences are accepted only when
+the parsed syntax trees also match. See the [syntax contract](../../../skills/markdown-gost/syntax.md).
 
-```
-tests/import/golden/
-├── conftest.py          — pytest plugin: discovery + pandoc skip-guard
-├── harness.py           — run_import_golden + discover_cases
-├── test_golden.py       — single parametrized test
-├── README.md            — this file
-├── 01-simple-text/
-│   ├── generate.py      — reproducible builder (python-docx)
-│   ├── input.docx       — committed fixture
-│   ├── expected.md      — committed baseline
-│   └── expected_files/  — optional; image filenames only
-├── 02-headings/
-…
-```
-
-## Running
+## Run
 
 ```bash
 make test-import-golden
-# or directly:
-poetry run pytest tests/import/golden -v
 ```
 
-The whole module is skipped if pandoc isn't on `PATH` — same guard used by
-the rest of `tests/integration/test_*_import_*.py`.
+The tests skip if Pandoc is unavailable. PDF cases also require a running
+unoserver.
 
-## Adding a new case
+## Add a case
 
-1. `mkdir tests/import/golden/09-my-case`
-2. Add `generate.py` that builds `input.docx` deterministically — reuse
-   the pattern from existing cases (`python-docx` for body content;
-   lxml-injected OMML XML for math).
-3. Run the generator once: `poetry run python tests/import/golden/09-my-case/generate.py`.
-4. Generate the baseline: `make import-golden-baseline` (or
-   `MD2GOST_UPDATE_IMPORT_GOLDEN=1 pytest tests/import/golden -v`).
-5. **Audit `expected.md` by eye** before committing — it's a frozen snapshot
-   of what the pipeline produces today, including any rough edges. Once
-   committed, every future change to the pipeline that touches your case
-   will show up in the diff.
+1. Create a numbered directory under `tests/import/golden/`.
+2. Add a deterministic `generate.py` and use it to create the input fixture.
+   Follow the existing generators for DOCX, PDF or OMML math.
+3. From the repository root, generate the baseline for that case, using its
+   directory name in place of `NN-my-case`.
 
-## Regenerating a baseline
+   ```bash
+   MARKDOWN_GOST_UPDATE_IMPORT_GOLDEN=1 poetry run pytest tests/import/golden -v -k NN-my-case
+   ```
 
-Only do this when:
+4. Review the generated Markdown and image names against the input before
+   committing them with the fixture. The Markdown may include Pandoc's raw
+   output, such as `<!-- -->` between sibling lists.
 
-* You deliberately changed the import pipeline (postprocessor, listing
-  detector, image handler, …), **and**
-* You diffed the new `expected.md` against the old one and confirmed every
-  change is intentional, **and**
-* The user explicitly approved the regen (see the project-wide screenshot
-  baseline policy — same rule applies here).
+## Update existing baselines
 
-```bash
-MD2GOST_UPDATE_IMPORT_GOLDEN=1 poetry run pytest tests/import/golden -v
-git diff tests/import/golden   # audit before commit
-```
-
-## What the harness checks
-
-* `actual_markdown == expected_md` (exact byte match; unified diff printed
-  on failure).
-* `sorted(images_dir/*) == sorted(expected_files/*)` — image **names** only.
-  Bytes aren't compared because docx-embedded images may be re-encoded by
-  pandoc.
-
-## Notes
-
-* `expected.md` is committed verbatim — including pandoc artefacts like
-  `<!-- -->` separators between sibling lists or `<s>…</s>` for strike.
-  Improving those is a postprocessor task, not a harness task; when you
-  improve them the baseline updates and the diff documents the change.
-* All import test trees (golden / roundtrip / smoke) live under
-  `tests/import/` so they share the `requires_pandoc` plumbing and stay
-  out of the broader `tests/integration/` tree.
+Get explicit user approval before regenerating existing baselines for a
+deliberate import change. `make import-golden-baseline` updates all available
+cases, including their `expected_files/` directories. Review the result with
+`git diff tests/import/golden` and verify that each change is intentional.

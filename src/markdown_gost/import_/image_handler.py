@@ -1,19 +1,9 @@
-"""Place media extracted by pandoc and return the markdown link string.
+"""Store images extracted by pandoc and return their Markdown links.
 
-T043 switched the naming scheme: every image is identified by a flat 32-hex
-content hash, written *without an extension* and without the original archive
-name. The platform side (T034) validates storage keys against
-``^[0-9a-f]{32}$`` and rejected the previous ``img-N.<ext>`` names; the hash
-buys natural deduplication too (re-importing the same source yields the same
-keys, so autosave doesn't accumulate duplicates).
-
-Two backends mirror the rest of the codebase:
-
-- :class:`LocalImageHandler` writes bytes to a directory on disk and yields
-  paths the CLI can resolve relative to the produced markdown.
-- :class:`StorageImageHandler` uploads bytes through the configured
-  :class:`~markdown_gost.storage.Storage` and yields the resulting storage key the
-  API caller can fetch back.
+Image names use the first 32 hex characters of the SHA-256 content hash
+without an extension. This matches the platform's storage key format and
+lets identical content reuse the same name. The local handler returns a
+path for the CLI. The storage handler returns a key for API callers.
 """
 
 from __future__ import annotations

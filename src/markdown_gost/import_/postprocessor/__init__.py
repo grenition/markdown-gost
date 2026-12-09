@@ -1,13 +1,7 @@
-"""Postprocessor pipeline for the import flow (T033, T035).
+"""Apply line-based import transformations.
 
-Composes line-based transformers in fixed order. See the package-level
-:file:`README.md` for the rationale behind the line-based representation and
-the per-stage error policy.
-
-``listing_wrapper`` (T035) is conditional on a monospace-paragraph scan
-having been performed before pandoc — the pipeline injects it just before
-``caption_folder`` so freshly wrapped fenced blocks can pick up an adjacent
-``Листинг N — Caption`` and turn it into a trailing ``: Caption``.
+When the DOCX scan detects monospace paragraphs, wrap them before
+folding captions so a listing can retain its adjacent caption.
 """
 
 from __future__ import annotations

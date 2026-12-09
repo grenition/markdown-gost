@@ -14,7 +14,6 @@ from ._common import CODE_FENCE_RE, bump_fallback
 
 STAGE = "unnumbered_heading"
 
-# Configurable in-code list (not YAML) per the task spec.
 _KNOWN_UNNUMBERED = frozenset(
     {
         "содержание",

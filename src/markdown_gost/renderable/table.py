@@ -1,31 +1,17 @@
-"""Рендер markdown-таблиц с подписью «Таблица N — …» (T013).
+"""Рендер таблиц с подписью.
 
-Текущая реализация — **native mode**: один сплошной ``<w:tbl>``, перенос
-через стыки страниц делает Word/LibreOffice. Используется, когда
-``config.captions.continuation_break`` выключен (default).
+По умолчанию Word или LibreOffice разбивает один ``w:tbl`` по страницам.
+При ``captions.continuation_break`` рендерер измеряет строки, делит таблицу
+на части и добавляет подписи о продолжении.
 
-Управление layout-ом:
-- если все ``column_widths`` отсутствуют или ``auto`` — пишем
-  ``<w:tblLayout w:type="autofit"/>`` без явных ``<w:gridCol>``-ширин:
-  Word сам подберёт колонки по содержимому;
-- если хотя бы одна колонка задана не-``auto`` — переключаем на
-  ``<w:tblLayout w:type="fixed"/>``, явные значения транслируются в
-  ``<w:gridCol>`` + ``<w:tcW w:type="dxa"/>``; колонки с ``auto`` получают
-  остаток равномерно (``(total − sum_explicit) / count_auto``).
-- ``row_heights`` — если ``auto``, ``<w:trHeight>`` не выставляем; если задано
-  явно, пишем ``<w:trHeight w:val="…" w:hRule="atLeast"/>`` (минимум, чтобы
-  длинный текст не обрезался).
-- ``config.table.repeat_header_on_break: true`` транслируется в
-  ``<w:tblHeader/>`` на строках шапки — Word повторит шапку на новой странице.
-- ``<w:cantSplit/>`` ставится в ``<w:trPr>`` каждой строки, чтобы строка не
-  рвалась внутри между страниц.
-- параграфы ячеек шапки несут ``w:keepNext`` — шапка не остаётся одна
-  внизу страницы без первой строки тела (в связке с keepNext подписи
-  блок «подпись + шапка + первая строка» переносится целиком).
+Без явных ширин Word подбирает колонки по содержимому. Если задана хотя
+бы одна ширина, колонки с ``auto`` поровну делят оставшееся место.
+Положительная высота строки задаёт минимум через ``w:trHeight`` с ``atLeast``.
 
-Manual page-break (наша подпись «Продолжение таблицы») вынесен отдельной
-задачей T013 (продолжение): требует попаточечного измерения каждой строки
-ParagraphSizer-ом и разреза в нескольких ``<w:tbl>``.
+``w:cantSplit`` запрещает перенос внутри строки. ``w:keepNext`` удерживает
+подпись, шапку и первую строку вместе. При ``table.repeat_header_on_break``
+``w:tblHeader`` повторяет шапку в таблице, которую делит Word или LibreOffice.
+При ручном разбиении рендерер добавляет шапку в каждую часть.
 """
 
 from __future__ import annotations
@@ -61,8 +47,6 @@ from markdown_gost.storage.base import Storage
 
 _log = logging.getLogger(__name__)
 
-# Параметры рамок таблицы. Для T013 хватит сплошной 0.5pt линии — стандарт ГОСТ.
-# Если потребуется конфигурация, подключим через ``config.table.border_style``.
 _BORDER_SIZE_EIGHTHS = "4"  # 4/8 pt = 0.5pt
 _BORDER_COLOR = "000000"
 
@@ -159,9 +143,6 @@ class Table(Renderable, RequiresNumbering):
         self._is_fixed_layout = self._column_widths is not None and any(
             w.unit != "auto" for w in self._column_widths
         )
-        # Manual page-break (наш собственный разрез + подпись «Продолжение
-        # таблицы») включается тогглером ``captions.continuation_break``.
-        # Иначе рендерим один <w:tbl> и отдаём перенос Word/LO.
         self._manual_breaks = self._config.captions.continuation_break
 
         # Кешируем шаблоны tblPr/tblGrid и список <w:tr>+высоты — в обоих
@@ -539,10 +520,7 @@ class Table(Renderable, RequiresNumbering):
                 max_cell_height = cell_h
 
         cell_pad_emu = int((_CELL_PAD_TOP_DXA + _CELL_PAD_BOTTOM_DXA) * 914400 / 1440)
-        # T013a: аддитивный запас на бордеры таблицы (~0.5pt × 2 = 1pt) +
-        # субpt-округление LO. Старый мультипликатор 1.10x давал
-        # пропорциональную ошибку — на мелких шрифтах терялось до 2 строк
-        # на страницу. Реальный пробел физически константен.
+        # Постоянный запас учитывает две рамки по 0.5 pt и округление LibreOffice.
         border_safety = Pt(1.5)
         height = int(max_cell_height + cell_pad_emu + border_safety)
 
@@ -605,11 +583,7 @@ class Table(Renderable, RequiresNumbering):
             text=self._caption_text,
             before=True,
         )
-        # T013b: ``table.space_before`` накладывается ПОВЕРХ значения, которое
-        # Caption уже выставил из ``captions.table.space_before``. Мотивация:
-        # для блок-элементов с подписью «перед» у пользователя обычно одна
-        # ментальная модель — отступ блока, а не подписи отдельно. Конфликт
-        # с captions.table.space_before решается «table выигрывает».
+        # Положительный table.space_before заменяет отступ подписи.
         table_space_before_emu = int(parse_length(self._config.table.space_before))
         if table_space_before_emu > 0:
             caption.docx_paragraph.paragraph_format.space_before = Length(
@@ -631,10 +605,7 @@ class Table(Renderable, RequiresNumbering):
             table_height = sum((int(r.height) for r in self._rows), 0)
             yield RenderedInfo(self._docx_table, Length(table_height))
             layout_state.add_height(Length(table_height))
-            # T013b: trailing spacer-параграф (если задан space_after).
             yield from self._emit_trailing_spacer(layout_state)
-
-    # ---- manual page-break (continuation_label) ----------------------------
 
     def _render_manual(
         self, layout_state: LayoutState
@@ -686,9 +657,7 @@ class Table(Renderable, RequiresNumbering):
             tbl = self._assemble_table(chunk)
             yield RenderedInfo(tbl, Length(chunk_height))
             layout_state.add_height(Length(chunk_height))
-        # T013b: trailing spacer ТОЛЬКО после последнего chunk'а (не на каждом).
-        # На промежуточных «Продолжение таблицы» spacer не нужен — иначе на
-        # стыке страниц получим лишний пустой пробел.
+        # Отступ между частями создавал бы лишний пробел на стыке страниц.
         yield from self._emit_trailing_spacer(layout_state)
 
     def _emit_trailing_spacer(

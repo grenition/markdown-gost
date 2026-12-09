@@ -1,12 +1,6 @@
 #!/usr/bin/env bash
-# markdown-gost container entrypoint.
-#
-# Starts unoserver in the background on ${UNOSERVER_HOST}:${UNOSERVER_PORT},
-# waits for it to accept connections, then exec's the command passed in.
-#
-# unoserver is required by the PDF pipeline (DOCX -> PDF) and by the
-# screenshot test harness. Even for CLI-only invocations we start it so that
-# `markdown-gost convert ... -f pdf` works without extra wiring.
+# Start unoserver for PDF conversion and screenshot tests. Wait for its
+# socket before running the container command.
 set -euo pipefail
 
 UNOSERVER_HOST="${UNOSERVER_HOST:-127.0.0.1}"
@@ -23,9 +17,7 @@ log() { echo "[entrypoint] $*" >&2; }
 
 start_unoserver() {
     log "starting unoserver on ${UNOSERVER_HOST}:${UNOSERVER_PORT} (uno ${UNOSERVER_UNO_PORT})"
-    # unoserver 3.x expects a plain absolute path here and converts it to a
-    # file:// URI internally. Passing a file:// URI directly raises
-    # "relative path can't be expressed as a file URI" inside Path.as_uri().
+    # Pass an absolute path. unoserver 3.x converts it to a file URI.
     /usr/bin/python3 -m unoserver.server \
         --interface "${UNOSERVER_HOST}" \
         --port "${UNOSERVER_PORT}" \

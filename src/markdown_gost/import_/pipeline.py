@@ -1,13 +1,8 @@
-"""Import pipeline entry point.
+"""Import DOCX and PDF as extended Markdown.
 
-T032 wired the pandoc invocation; T033 wires the line-based postprocessor.
-T034 rewires image handling: every image pandoc extracts is routed through
-an :class:`ImageHandler` (local FS for CLI, storage for API) and the markdown
-is rewritten to point at the new link before postprocessing runs.
-
-T041 adds PDF input via unoserver-prepass: ``import_pdf`` converts the PDF
-to DOCX with LibreOffice and delegates to ``import_docx``. The dispatcher
-:func:`import_file` selects the entry point by extension.
+DOCX input is checked before invoking pandoc. Extracted image links are
+rewritten before Markdown postprocessing. PDF input goes through a
+LibreOffice DOCX prepass. ``import_file`` dispatches by extension.
 """
 
 from __future__ import annotations
@@ -110,16 +105,9 @@ def _process_images(
 ) -> tuple[str, list[ImageRef], dict[str, int]]:
     """Replace pandoc image paths with handler-issued links.
 
-    Per T043 every image is keyed by a flat 32-hex content hash. The same
-    bytes appearing at different pandoc paths therefore deduplicate naturally
-    (one ``ImageRef`` per unique id).
-
-    T047: when a pandoc-emitted reference cannot be written (missing media
-    file, no handler configured, or a storage exception from
-    :meth:`ImageHandler.place`), the URL is rewritten to a deterministic
-    ``missing/{N}`` placeholder so callers never see raw pandoc paths or
-    ``<img …/>`` tags in the result. The fallback counter is bumped once
-    per failed reference.
+    Each unique content hash yields one ``ImageRef``. Each distinct URL
+    that cannot be placed gets a deterministic ``missing/{N}`` placeholder
+    and increments the fallback count.
     """
     media_paths = _checked_media_paths(media_dir, ctx.limits)
     refs_in_order = _collect_image_refs(raw_markdown)
@@ -268,11 +256,9 @@ def _rewrite_markdown(
 def import_pdf(pdf_path: Path, ctx: ImportContext) -> ImportResult:
     """Convert a PDF file into our extended markdown via unoserver-prepass.
 
-    Routes the PDF through unoserver (LibreOffice) to obtain a DOCX, then
-    delegates to :func:`import_docx`. Scanned PDFs without an OCR layer
-    typically yield empty or near-empty DOCX — we surface that as-is and
-    bump ``md2gost_import_fallback_total{stage=pdf_prepass}`` so dashboards
-    can see it (see ADR-0006 and T041 notes).
+    Uses the DOCX import pipeline with text box recovery. The prepass
+    cannot perform OCR. Empty or near-empty Markdown is returned with
+    a ``pdf_prepass`` fallback count and metric.
     """
     if not pdf_path.is_file():
         raise FileNotFoundError(pdf_path)
