@@ -125,6 +125,18 @@ decided by the object type and the preset. `widths` sets column widths,
 The number of values must match the table. Row spans and continuation are
 automatic.
 
+A cell can end with `{background=#RRGGBB}` to set its background color.
+Use six hex digits after `#`, with either letter case. Separate the attribute
+from the cell content with whitespace, or use it alone for an empty cell.
+Escape the opening brace to display the text literally.
+
+```markdown
+| Result | Note {background=#cfe2f3} |
+|:-------|------------------------:|
+| **Yes** {background=#D9EAD3} | {background=#FFF2CC} |
+| No | \{background=#FFF2CC} |
+```
+
 ## Listings and diagrams
 
 ````markdown

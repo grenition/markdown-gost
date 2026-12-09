@@ -91,3 +91,13 @@ def test_syntax_md_short_and_long_templates():
     # тогда останутся пустыми, но узел должен существовать.
     titlepage = [t for t in tpls if t.name == "titlepage-university"]
     assert len(titlepage) == 1
+
+
+def test_syntax_md_table_cell_backgrounds():
+    doc = _examples(SYNTAX_MD.read_text(encoding="utf-8"))
+    cells = [n for n in _walk(doc) if isinstance(n, ast.TableCell)]
+    assert {cell.background for cell in cells if cell.background} >= {
+        "#CFE2F3",
+        "#D9EAD3",
+        "#FFF2CC",
+    }

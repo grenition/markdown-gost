@@ -8,9 +8,11 @@ import pytest
 from docx.enum.text import WD_PARAGRAPH_ALIGNMENT
 from docx.oxml.ns import qn
 from docx.shared import Cm
+from docx.table import Table as DocxTable
 
 from markdown_gost.config.loader import load_config_from_string
 from markdown_gost.core.ast import nodes as ast
+from markdown_gost.core.parser import parse
 from markdown_gost.render.document_factory import build_document
 from markdown_gost.render.layout_tracker import LayoutState
 from markdown_gost.render.numberer import Numberer
@@ -132,6 +134,45 @@ def test_autofit_widths_reflect_content_length(document, config, layout):
     cols = grid.findall(qn("w:gridCol"))
     widths = [int(c.get(qn("w:w"))) for c in cols]
     assert widths[1] > widths[0] * 3  # длинная колонка >> короткой
+
+
+@pytest.mark.parametrize("manual_breaks", [False, True])
+def test_cell_backgrounds_are_preserved_across_table_chunks(
+    config, native_config, manual_breaks: bool,
+):
+    cfg = config if manual_breaks else native_config
+    node = parse(
+        "| Header {background=#d9ead3} | Plain |\n"
+        "|:---:|---|\n"
+        + "| **Ready** {background=#fff2cc} | Plain |\n" * 20
+    ).children[0]
+    assert isinstance(node, ast.Table)
+    table = Table(build_document(cfg), cfg, node)
+    items = _drain(table, LayoutState(max_height=Cm(10), max_width=Cm(15)))
+    chunks = [
+        item.docx_element for item in items if isinstance(item.docx_element, DocxTable)
+    ]
+
+    if manual_breaks:
+        assert len(chunks) > 1
+    else:
+        assert len(chunks) == 1
+        assert chunks[0].rows[0]._tr.xpath("w:trPr/w:tblHeader")
+
+    assert sum(len(chunk.rows) - 1 for chunk in chunks) == 20
+    for chunk in chunks:
+        for index, row in enumerate(chunk.rows):
+            shaded, plain = row.cells
+            shading = shaded._tc.xpath("w:tcPr/w:shd")
+            assert len(shading) == 1
+            assert shading[0].getprevious().tag == qn("w:tcW")
+            assert shading[0].get(qn("w:val")) == "clear"
+            assert shading[0].get(qn("w:fill")) == ("D9EAD3" if index == 0 else "FFF2CC")
+            assert not plain._tc.xpath("w:tcPr/w:shd")
+            assert shaded.text == ("Header" if index == 0 else "Ready")
+            paragraph = shaded.paragraphs[0]
+            assert paragraph.alignment == WD_PARAGRAPH_ALIGNMENT.CENTER
+            assert paragraph.runs[0].bold
 
 
 def test_explicit_widths_switch_to_fixed_layout(document, config, layout):

@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "captured_on": "2026-12-09",
+  "captured_on": "2026-12-10",
   "oracle": "committed expected.pdf files rendered by canonical DOCX-to-PDF pipeline",
   "browser": "Playwright Chromium 151.0.7922.34 (chromium v1234)",
   "metric": {
@@ -22,13 +22,13 @@
     "page_absolute": 0.0003
   },
   "aggregate": {
-    "expected_pages": 48,
-    "actual_pages": 48,
+    "expected_pages": 49,
+    "actual_pages": 49,
     "page_count_mismatches": 0,
-    "raw_differing_pixels": 1093909,
-    "differing_pixels": 414868,
-    "compared_pixels": 46444320,
-    "differing_rate": 0.00893259,
+    "raw_differing_pixels": 1114048,
+    "differing_pixels": 419523,
+    "compared_pixels": 47411910,
+    "differing_rate": 0.00884847,
     "worst_case_rate": 0.02234521,
     "worst_page_rate": 0.04055333
   },
@@ -92,10 +92,10 @@
     {
       "case": "02-headings",
       "expected_pages": 3,
-      "differing_pixels": 9117,
+      "differing_pixels": 9017,
       "compared_pixels": 2902770,
-      "differing_rate": 0.00314079,
-      "worst_page_rate": 0.00483159,
+      "differing_rate": 0.00310634,
+      "worst_page_rate": 0.00479749,
       "pages": [
         {
           "page": 1,
@@ -122,10 +122,10 @@
             827,
             1170
           ],
-          "raw_differing_pixels": 15859,
-          "differing_pixels": 4675,
+          "raw_differing_pixels": 15866,
+          "differing_pixels": 4642,
           "compared_pixels": 967590,
-          "differing_rate": 0.00483159
+          "differing_rate": 0.00479749
         },
         {
           "page": 3,
@@ -137,23 +137,23 @@
             827,
             1170
           ],
-          "raw_differing_pixels": 9522,
-          "differing_pixels": 2240,
+          "raw_differing_pixels": 9473,
+          "differing_pixels": 2173,
           "compared_pixels": 967590,
-          "differing_rate": 0.00231503
+          "differing_rate": 0.00224579
         }
       ],
       "actual_pages": 3,
       "page_count_mismatch": false,
-      "raw_differing_pixels": 33035
+      "raw_differing_pixels": 32993
     },
     {
       "case": "02a-config-headings",
       "expected_pages": 2,
-      "differing_pixels": 12716,
+      "differing_pixels": 12527,
       "compared_pixels": 1935180,
-      "differing_rate": 0.00657096,
-      "worst_page_rate": 0.0102192,
+      "differing_rate": 0.0064733,
+      "worst_page_rate": 0.01013342,
       "pages": [
         {
           "page": 1,
@@ -165,10 +165,10 @@
             827,
             1170
           ],
-          "raw_differing_pixels": 15618,
-          "differing_pixels": 9888,
+          "raw_differing_pixels": 15612,
+          "differing_pixels": 9805,
           "compared_pixels": 967590,
-          "differing_rate": 0.0102192
+          "differing_rate": 0.01013342
         },
         {
           "page": 2,
@@ -180,15 +180,15 @@
             827,
             1170
           ],
-          "raw_differing_pixels": 6174,
-          "differing_pixels": 2828,
+          "raw_differing_pixels": 6134,
+          "differing_pixels": 2722,
           "compared_pixels": 967590,
-          "differing_rate": 0.00292273
+          "differing_rate": 0.00281318
         }
       ],
       "actual_pages": 2,
       "page_count_mismatch": false,
-      "raw_differing_pixels": 21792
+      "raw_differing_pixels": 21746
     },
     {
       "case": "03-page-break",
@@ -716,6 +716,34 @@
       "raw_differing_pixels": 43707
     },
     {
+      "case": "07g-table-cell-background",
+      "expected_pages": 1,
+      "actual_pages": 1,
+      "page_count_mismatch": false,
+      "raw_differing_pixels": 20166,
+      "differing_pixels": 5029,
+      "compared_pixels": 967590,
+      "differing_rate": 0.00519745,
+      "worst_page_rate": 0.00519745,
+      "pages": [
+        {
+          "page": 1,
+          "expected_size": [
+            827,
+            1170
+          ],
+          "actual_size": [
+            827,
+            1170
+          ],
+          "raw_differing_pixels": 20166,
+          "differing_pixels": 5029,
+          "compared_pixels": 967590,
+          "differing_rate": 0.00519745
+        }
+      ]
+    },
+    {
       "case": "08-listing-plain",
       "expected_pages": 1,
       "differing_pixels": 3163,
@@ -929,9 +957,9 @@
     {
       "case": "15-template-content",
       "expected_pages": 5,
-      "differing_pixels": 25926,
+      "differing_pixels": 25871,
       "compared_pixels": 4837950,
-      "differing_rate": 0.00535888,
+      "differing_rate": 0.00534751,
       "worst_page_rate": 0.01440383,
       "pages": [
         {
@@ -959,10 +987,10 @@
             827,
             1170
           ],
-          "raw_differing_pixels": 13343,
-          "differing_pixels": 3737,
+          "raw_differing_pixels": 13339,
+          "differing_pixels": 3723,
           "compared_pixels": 967590,
-          "differing_rate": 0.00386217
+          "differing_rate": 0.0038477
         },
         {
           "page": 3,
@@ -974,10 +1002,10 @@
             827,
             1170
           ],
-          "raw_differing_pixels": 18685,
-          "differing_pixels": 4725,
+          "raw_differing_pixels": 18710,
+          "differing_pixels": 4684,
           "compared_pixels": 967590,
-          "differing_rate": 0.00488327
+          "differing_rate": 0.00484089
         },
         {
           "page": 4,
@@ -1012,15 +1040,15 @@
       ],
       "actual_pages": 5,
       "page_count_mismatch": false,
-      "raw_differing_pixels": 78593
+      "raw_differing_pixels": 78614
     },
     {
       "case": "15b-gost-headings",
       "expected_pages": 4,
-      "differing_pixels": 16294,
+      "differing_pixels": 16264,
       "compared_pixels": 3870360,
-      "differing_rate": 0.00420994,
-      "worst_page_rate": 0.00909786,
+      "differing_rate": 0.00420219,
+      "worst_page_rate": 0.00906686,
       "pages": [
         {
           "page": 1,
@@ -1047,10 +1075,10 @@
             827,
             1170
           ],
-          "raw_differing_pixels": 29980,
-          "differing_pixels": 8803,
+          "raw_differing_pixels": 30020,
+          "differing_pixels": 8773,
           "compared_pixels": 967590,
-          "differing_rate": 0.00909786
+          "differing_rate": 0.00906686
         },
         {
           "page": 3,
@@ -1085,7 +1113,7 @@
       ],
       "actual_pages": 4,
       "page_count_mismatch": false,
-      "raw_differing_pixels": 54628
+      "raw_differing_pixels": 54668
     },
     {
       "case": "15e-gost-lists",

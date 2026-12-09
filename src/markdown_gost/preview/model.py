@@ -144,6 +144,7 @@ class PreviewTableCell:
     header: bool = False
     col_span: int = 1
     row_span: int = 1
+    background: str | None = None
 
     def to_dict(self) -> dict[str, Any]:
         out: dict[str, Any] = {
@@ -155,6 +156,8 @@ class PreviewTableCell:
         }
         if self.align is not None:
             out["align"] = self.align
+        if self.background is not None:
+            out["background"] = self.background
         return out
 
 

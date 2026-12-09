@@ -1169,6 +1169,26 @@ def test_preview_model_resolves_mixed_table_widths_from_content_area() -> None:
     assert table.column_widths[2].value == 191.3
 
 
+def test_preview_model_serializes_table_cell_backgrounds() -> None:
+    model = build_preview_model(
+        "| Status {background=#d9ead3} | Notes |\n"
+        "|:---:|---|\n"
+        "| **Ready** {background=#fff2cc} | Plain |\n",
+        _config(),
+    )
+
+    table = model.pages[0].blocks[0]
+    assert table.text == "Status Notes Ready Plain"
+    assert table.rows is not None
+    head, body = table.rows
+    assert head.cells[0].background == "#D9EAD3"
+    assert body.cells[0].background == "#FFF2CC"
+    assert body.cells[0].inlines[0].bold is True
+    assert head.cells[0].to_dict()["background"] == "#D9EAD3"
+    assert body.cells[0].to_dict()["background"] == "#FFF2CC"
+    assert "background" not in body.cells[1].to_dict()
+
+
 def test_preview_model_numbers_bare_table_without_caption_text() -> None:
     model = build_preview_model(
         "| A |\n|---|\n| 1 |\n",

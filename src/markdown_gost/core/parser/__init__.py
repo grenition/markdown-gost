@@ -188,14 +188,17 @@ class _AstBuilder:
             return ast.Listing(language=language, code=_text(node))
         if isinstance(node, block.CodeBlock):
             return ast.Listing(code=_text(node))
-        if isinstance(node, gfm.Table):
+        if isinstance(node, ext.Table):
             return ast.Table(
                 rows=[
                     ast.TableRow(
                         header=index == 0,
                         cells=[
                             ast.TableCell(
-                                children=self._inlines(cell), align=cell.align, header=index == 0
+                                children=self._inlines(cell),
+                                align=cell.align,
+                                header=index == 0,
+                                background=node.cell_backgrounds.get(cell),
                             )
                             for cell in getattr(row, "children", [])
                         ],

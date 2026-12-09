@@ -856,6 +856,40 @@ def test_table_header_weight_follows_config() -> None:
     assert "font-weight: var(--md2gost-table-header-font-weight);" in style
 
 
+def test_table_background_styles_the_entire_cell_alongside_alignment() -> None:
+    model = build_preview_model(
+        "| Status {background=#d9ead3} | Notes |\n"
+        "|:---:|---|\n"
+        "| **Ready** {background=#fff2cc} | Plain |\n",
+        _config(),
+    )
+
+    root = _parse(render_preview_html(model))
+    head = root.xpath("//thead/tr/th[1]")[0]
+    body = root.xpath("//tbody/tr/td[1]")[0]
+    assert head.get("data-align") == "center"
+    assert head.get("style") == "text-align: center; background-color: #D9EAD3;"
+    assert head.text_content() == "Status"
+    assert body.get("style") == "text-align: center; background-color: #FFF2CC;"
+    assert body.xpath(".//strong/text()") == ["Ready"]
+    assert root.xpath("//tbody/tr/td[2]/@style") == []
+
+
+def test_table_background_rejects_non_hex_css_values() -> None:
+    model = build_preview_model("| A |\n|---|\n| B |\n", _config())
+    page = model.pages[0]
+    table = page.blocks[0]
+    assert table.rows is not None
+    head, body = table.rows
+    cell = replace(body.cells[0], background="#D9EAD3; position: fixed")
+    table = replace(table, rows=[head, replace(body, cells=[cell])])
+    model = replace(model, pages=[replace(page, blocks=[table])])
+
+    root = _parse(render_preview_html(model))
+
+    assert root.xpath("//tbody/tr/td/@style") == []
+
+
 def test_plain_listings_render_as_pre_code_blocks() -> None:
     cfg = _config(
         "overrides:\n  listing:\n    font:\n      family: Courier New\n      size: 10pt\n"

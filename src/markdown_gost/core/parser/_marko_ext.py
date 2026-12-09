@@ -4,8 +4,10 @@ from __future__ import annotations
 
 import re
 from re import Match
+from typing import cast
 
 from marko import block, inline
+from marko.ext.gfm import elements as gfm
 from marko.helpers import MarkoExtension
 from marko.source import Source
 
@@ -18,6 +20,26 @@ class Heading(block.Heading):
     def __init__(self, match: Match[str]) -> None:
         super().__init__(match)
         self.inline_body, self.attrs = split_attributes(self.inline_body)
+
+
+class Table(gfm.Table):
+    override = True
+    background_pattern = re.compile(r"(?:^|(?<=\s))\{background=(#[0-9A-Fa-f]{6})\}\Z")
+    children: list[gfm.TableRow]
+    cell_backgrounds: dict[gfm.TableCell, str]
+
+    @classmethod
+    def parse(cls, source: Source) -> Table:
+        table = cast(Table, super().parse(source))  # type: ignore[no-untyped-call]
+        table.cell_backgrounds = {}
+        for row in table.children:
+            for cell in cast(list[gfm.TableCell], row.children):
+                if match := cls.background_pattern.search(cell.inline_body):
+                    table.cell_backgrounds[cell] = match[1].upper()
+                    cell.inline_body = cell.inline_body[: match.start()].rstrip()
+                    if (positions := getattr(cell, "_inline_positions", None)) is not None:
+                        cell._inline_positions = positions[: len(cell.inline_body)]
+        return table
 
 
 class AttributeBlock(block.BlockElement):
@@ -142,6 +164,7 @@ class Paragraph(block.Paragraph):
 GostExtension = MarkoExtension(
     elements=[
         Heading,
+        Table,
         Caption,
         Equation,
         AttributeBlock,

@@ -9,6 +9,7 @@ intentionally don't install LibreOffice.
 from __future__ import annotations
 
 import io
+import shutil
 
 import pytest
 
@@ -60,6 +61,34 @@ def test_convert_to_pdf_yields_at_least_one_page() -> None:
 def test_convert_pipeline_pdf_format_matches_writer() -> None:
     pdf_via_pipeline = convert(SAMPLE_MD, _config(), format="pdf")
     assert pdf_via_pipeline.startswith(b"%PDF-")
+
+
+@pytest.mark.parametrize("manual_breaks", [False, True])
+def test_table_cell_backgrounds_render_in_pdf_on_each_page(manual_breaks: bool) -> None:
+    pdf2image = pytest.importorskip("pdf2image")
+    if not shutil.which("pdftoppm"):
+        pytest.skip("Poppler is not installed")
+    source = (
+        "| Header {background=#d9ead3} | Notes |\n"
+        "|---|---|\n"
+        + "| Ready {background=#fff2cc} | Plain |\n" * 40
+    )
+    config = load_config_from_string(
+        "preset: gost-7-32-2017\n"
+        "overrides:\n"
+        "  captions:\n"
+        f"    continuation_break: {str(manual_breaks).lower()}\n"
+    )
+
+    images = pdf2image.convert_from_bytes(convert(source, config, format="pdf"), dpi=72)
+
+    assert len(images) > 1
+    for image in images:
+        counts = image.convert("RGB").getcolors(image.width * image.height)
+        assert counts is not None
+        colors = {color: count for count, color in counts}
+        assert colors.get((217, 234, 211), 0) > 1000
+        assert colors.get((255, 242, 204), 0) > 1000
 
 
 def test_convert_to_pdf_rejects_empty_input() -> None:

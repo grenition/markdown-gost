@@ -167,6 +167,7 @@ class TableCell(Node):
     children: list[InlineNode] = field(default_factory=list)
     align: str | None = None  # left | center | right
     header: bool = False
+    background: str | None = None
 
 
 @dataclass(eq=False)

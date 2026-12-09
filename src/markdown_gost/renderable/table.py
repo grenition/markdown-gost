@@ -444,6 +444,10 @@ class Table(Renderable, RequiresNumbering):
             tc_pr_children.append(
                 create_element("w:tcW", {"w:w": "0", "w:type": "auto"})
             )
+        if cell is not None and cell.background is not None:
+            tc_pr_children.append(
+                create_element("w:shd", {"w:val": "clear", "w:fill": cell.background[1:]})
+            )
         tc.append(create_element("w:tcPr", tc_pr_children))
 
         # Содержимое ячейки — один параграф с inline-нодами. Используем
