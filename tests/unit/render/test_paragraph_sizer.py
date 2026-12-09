@@ -75,6 +75,7 @@ def test_count_lines_long_text_wraps_multiple_lines() -> None:
 def test_heading_letter_spacing_changes_wrapping() -> None:
     _require_font("Times New Roman")
     config = load_config_from_string("preset: gost-7-32-2017\n")
+    config.headings.levels[2].letter_spacing = "3pt"
     document = build_document(config)
     paragraph = document.add_paragraph("Глава Глава Глава", style="Heading 2")
     assert ParagraphSizer(paragraph, None, Cm(6)).calculate_height().lines == 2
