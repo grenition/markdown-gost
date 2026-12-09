@@ -13,7 +13,7 @@ from __future__ import annotations
 
 import pytest
 from docx.enum.text import WD_TAB_ALIGNMENT, WD_TAB_LEADER
-from docx.shared import Length
+from docx.shared import Cm, Length
 from docx.text.paragraph import Paragraph as DocxParagraph
 
 from markdown_gost.config.loader import load_config_from_string
@@ -246,7 +246,7 @@ def test_content_toc_entries_have_right_dot_leader_tab_stop(ctx, document):
         )
 
 
-def test_content_toc_entries_have_level_indents_and_hanging_indent(ctx, document):
+def test_gost_toc_entries_use_level_indents_for_all_lines(ctx, document):
     rendered = render_template("content", {}, ctx)
     assert isinstance(rendered, Content)
     rendered._toc_page = 0
@@ -265,14 +265,9 @@ def test_content_toc_entries_have_level_indents_and_hanging_indent(ctx, document
     rendered.post_process(index, document)
 
     paragraphs = _toc_paragraphs(rendered)
-    left_indents = [int(p.paragraph_format.left_indent or 0) for p in paragraphs]
-    assert left_indents[0] > 0
-    assert left_indents[0] < left_indents[1] < left_indents[2]
-
-    for paragraph in paragraphs:
-        first_line_indent = paragraph.paragraph_format.first_line_indent
-        assert first_line_indent is not None
-        assert first_line_indent < 0
+    for level, paragraph in enumerate(paragraphs):
+        assert paragraph.paragraph_format.left_indent.twips == Cm(level * 0.5).twips
+        assert paragraph.paragraph_format.first_line_indent == 0
 
 
 def test_content_emits_page_break_after_toc_paragraph(ctx):

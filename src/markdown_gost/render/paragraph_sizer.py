@@ -8,7 +8,7 @@ from typing import Any, cast
 
 from docx.enum.text import WD_LINE_SPACING
 from docx.oxml.ns import qn
-from docx.shared import Length, Pt
+from docx.shared import Length, Pt, Twips
 from docx.styles.style import _ParagraphStyle
 from docx.text.font import Font as DocxFont
 from docx.text.paragraph import Paragraph
@@ -188,6 +188,7 @@ class ParagraphSizer:
         docx_font: DocxFont,
         first_line_indent: Length,
         is_mono: bool = False,
+        letter_spacing: int = 0,
     ) -> int:
         lines = 1
         line_width: float = float(first_line_indent)
@@ -202,6 +203,7 @@ class ParagraphSizer:
         )
         if not is_mono:
             space_width *= 0.81
+        space_width += letter_spacing
 
         word_part = ""
         word_parts_widths: list[float] = [0]
@@ -251,7 +253,9 @@ class ParagraphSizer:
                         spaces += 1
                 else:
                     word_part += c
-                    word_parts_widths[-1] = float(font.get_text_width(word_part))
+                    word_parts_widths[-1] = float(
+                        font.get_text_width(word_part) + len(word_part) * letter_spacing
+                    )
 
         return int(lines)
 
@@ -290,12 +294,23 @@ class ParagraphSizer:
             for element in self.paragraph._element.iter(_RUN_TAG)
         ]
 
+        letter_spacing = next(
+            (
+                Twips(int(value))
+                for style in self._styles
+                if (rpr := style._element.rPr) is not None
+                if (spacing := rpr.find(qn("w:spacing"))) is not None
+                if (value := spacing.get(qn("w:val"))) is not None
+            ),
+            Length(0),
+        )
         lines = self.count_lines(
             runs,
             max_width,
             docx_font,
             Length(int(paragraph_format.first_line_indent or 0)),
             font.is_mono,
+            letter_spacing,
         )
 
         previous_paragraph_format: ParagraphFormat | None = None

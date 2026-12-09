@@ -33,6 +33,11 @@ class HeadingEntry:
     number: str | None
     anchor: str
     page: int
+    uppercase: bool = False
+
+    @property
+    def display_text(self) -> str:
+        return self.text.upper() if self.uppercase else self.text
 
 
 @dataclass(frozen=True)
@@ -74,6 +79,7 @@ class RenderIndex:
         numbered: bool,
         number: str | None,
         page: int,
+        uppercase: bool = False,
     ) -> HeadingEntry:
         anchor = _make_anchor("h", len(self.headings), text, number)
         entry = HeadingEntry(
@@ -83,6 +89,7 @@ class RenderIndex:
             number=number,
             anchor=anchor,
             page=page,
+            uppercase=uppercase,
         )
         self.headings.append(entry)
         return entry

@@ -15,6 +15,8 @@ font:
 paragraph:
   alignment: justify
   indent_first_line: 1.25cm
+  space_before: 0pt
+  space_after: 0pt
   inline_code:
     font: Courier New
     size: 13pt
@@ -22,6 +24,8 @@ paragraph:
 headings:
   numbering: continuous
   leading_space_in_numbered: true
+  toc_indent_per_level: 0.5cm
+  toc_hanging_indent: 0cm
   levels:
     1:
       size: 14pt
@@ -29,7 +33,7 @@ headings:
       uppercase: true
       alignment: left
       space_before: 0pt
-      space_after: 0pt
+      space_after: 24.2pt
       page_break_before: true
       keep_with_next: true
       indent_first_line: 1.25cm
@@ -38,7 +42,8 @@ headings:
       bold: true
       alignment: left
       space_before: 12pt
-      space_after: 0pt
+      space_after: 24.2pt
+      letter_spacing: 3pt
       keep_with_next: true
       indent_first_line: 1.25cm
     3:
@@ -46,7 +51,8 @@ headings:
       bold: true
       alignment: left
       space_before: 12pt
-      space_after: 0pt
+      space_after: 24.2pt
+      letter_spacing: 3pt
       keep_with_next: true
       indent_first_line: 1.25cm
   structural:
@@ -61,9 +67,11 @@ headings:
     keep_with_next: true
     indent_first_line: 0cm
   structural_titles:
+    - РЕФЕРАТ
     - СОДЕРЖАНИЕ
     - ВВЕДЕНИЕ
     - ЗАКЛЮЧЕНИЕ
+    - ПРИЛОЖЕНИЯ
     - СПИСОК ИСПОЛЬЗОВАННЫХ ИСТОЧНИКОВ
 
 captions:
@@ -114,5 +122,7 @@ lists:
   indent_first_line: 0cm
 
 equation:
+  space_before: 24.2pt
+  space_after: 24.2pt
   numbering_alignment: right
   parentheses: true

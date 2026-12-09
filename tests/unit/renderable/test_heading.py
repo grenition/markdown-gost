@@ -63,6 +63,14 @@ def test_unnumbered_heading_does_not_inject_prefix(document, config):
     assert n.heading_prefix_at(1) == "1"
 
 
+@pytest.mark.parametrize("title", ["Реферат", "Приложения"])
+def test_gost_structural_heading_keeps_section_counter(document, config, title):
+    numberer = Numberer()
+    heading = _make(document, config, numberer, 1, title, numbered=False)
+    assert heading.docx_paragraph.style.name == "MD2GOST Structural Heading"
+    assert _make(document, config, numberer, 1, "Раздел").number == "1"
+
+
 def test_unnumbered_heading_bumps_counter_for_subheadings(document, config):
     """Подзаголовки под ``#*`` должны получать его как родителя.
 
@@ -87,35 +95,12 @@ def test_unnumbered_heading_occupies_numbering_slot(document, config):
     assert h_after.docx_paragraph.text.startswith("3 "), h_after.docx_paragraph.text
 
 
-def test_unnumbered_heading_strips_numpr(document, config):
-    n = Numberer()
-    h = _make(document, config, n, 1, "Аннотация", numbered=False)
-    ppr = h.docx_paragraph._p.find(qn("w:pPr"))
-    assert ppr is not None
-    numpr_elements = ppr.findall(qn("w:numPr"))
-    assert len(numpr_elements) >= 1
-    numid = numpr_elements[-1].find(qn("w:numId"))
-    assert numid is not None
-    assert numid.get(qn("w:val")) == "0"
-
-
-def test_numbered_heading_strips_inherited_numpr(document, config):
-    """Manual prefix не должен дублироваться стилевой автонумерацией.
-
-    Стили Heading 1..6 в base.docx содержат собственный <w:numPr>. При
-    добавлении manual prefix мы должны заглушить стилевую нумерацию,
-    иначе на экране получим '1     1 ВВЕДЕНИЕ'.
-    """
-    n = Numberer()
-    h = _make(document, config, n, 1, "ВВЕДЕНИЕ")
-    ppr = h.docx_paragraph._p.find(qn("w:pPr"))
-    assert ppr is not None
-    numpr_elements = ppr.findall(qn("w:numPr"))
-    # Параграф должен иметь явный numPr с numId=0, чтобы перебить стилевой.
-    assert numpr_elements, "ожидался override <w:numPr> в pPr нумерованного заголовка"
-    numid = numpr_elements[-1].find(qn("w:numId"))
-    assert numid is not None
-    assert numid.get(qn("w:val")) == "0"
+@pytest.mark.parametrize("numbered", [True, False])
+def test_heading_inherits_indent_without_native_numbering(document, config, numbered):
+    p = _make(document, config, Numberer(), 1, "Аннотация", numbered).docx_paragraph
+    assert p.style.paragraph_format.first_line_indent.twips == 709
+    assert not p.style.element.xpath("w:pPr/w:numPr")
+    assert not p._p.xpath("w:pPr/w:numPr")
 
 
 def test_numbered_heading_text_has_prefix_exactly_once(document, config):
@@ -138,7 +123,7 @@ def test_numbered_h2_has_dotted_prefix_no_duplicate(document, config):
     assert text.count("1.1") == 1
 
 
-def test_numbering_none_strips_numpr_and_no_prefix(document):
+def test_numbering_none_has_no_prefix():
     cfg = load_config_from_string(
         "preset: gost-7-32-2017\noverrides:\n  headings:\n    numbering: none\n"
     )
@@ -150,13 +135,7 @@ def test_numbering_none_strips_numpr_and_no_prefix(document):
     assert "ВВЕДЕНИЕ" in text
     # Не должно быть числового префикса.
     assert not text.lstrip().startswith(("1", "2", "3"))
-    ppr = h.docx_paragraph._p.find(qn("w:pPr"))
-    assert ppr is not None
-    numpr_elements = ppr.findall(qn("w:numPr"))
-    assert numpr_elements
-    numid = numpr_elements[-1].find(qn("w:numId"))
-    assert numid is not None
-    assert numid.get(qn("w:val")) == "0"
+    assert not h.docx_paragraph._p.xpath("w:pPr/w:numPr")
 
 
 def test_structural_h1_uses_dedicated_style_without_number_or_numpr(document, config):

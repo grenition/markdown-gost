@@ -116,7 +116,11 @@ def _render_page(
 ) -> str:
     rendered_blocks = "\n".join(_render_block(block, styles, asset_resolver) for block in blocks)
     page_class = "md2gost-page"
-    if any(block.kind == "title_page" for block in blocks):
+    if any(
+        block.kind == "title_page"
+        and (page_number == 1 or "form_lines" not in (block.layout or {}))
+        for block in blocks
+    ):
         page_class += " md2gost-page--unnumbered"
     return (
         f'  <section id="page-{page_number}" class="{page_class}" '
@@ -210,6 +214,8 @@ def _render_title_page_block(block: PreviewBlock, asset_resolver: AssetResolver 
     logo_html = ""
     if logo is not None:
         logo_html = _render_image_inline(logo, block=True, asset_resolver=asset_resolver) + "\n"
+    if "form_lines" in layout:
+        return _render_title_page_form(block.id, layout, logo_html)
     header = "\n".join(
         _render_title_page_item(item, "md2gost-title-page-header-line")
         for item in _layout_items(layout, "header")
@@ -250,6 +256,52 @@ def _render_title_page_block(block: PreviewBlock, asset_resolver: AssetResolver 
         f"{footer_html}\n"
         "    </article>"
     )
+
+
+def _render_title_page_form(block_id: str, layout: dict[str, Any], logo_html: str) -> str:
+    lines = "\n".join(
+        _render_title_page_form_line(line) for line in _layout_items(layout, "form_lines")
+    )
+    footer = escape(_layout_text(layout.get("footer")))
+    logo_gap = _title_form_points(layout.get("logo_gap"), 0)
+    return (
+        f'    <article id="{_id(block_id)}" '
+        'class="md2gost-block md2gost-title-page md2gost-title-page--form">\n'
+        f'      <header style="margin-bottom: {logo_gap}">{logo_html}</header>\n'
+        f"{lines}\n"
+        f'      <footer class="md2gost-title-page-footer">{footer}</footer>\n'
+        "    </article>"
+    )
+
+
+def _render_title_page_form_line(line: dict[str, Any]) -> str:
+    text = escape(_layout_text(line.get("text")))
+    underlined = escape(_layout_text(line.get("underlined")))
+    suffix = escape(_layout_text(line.get("suffix")))
+    tab = escape(_layout_text(line.get("tab")))
+    align = line.get("align")
+    if align not in ("center", "left", "right"):
+        align = "center"
+    styles = (
+        f"text-align: {align}; "
+        f"font-size: {_title_form_points(line.get('size'), 14)}; "
+        f"line-height: {_title_form_points(line.get('line_height'), 17.4)}; "
+        f"margin-top: {_title_form_points(line.get('gap'), 0)}; "
+        f"font-weight: {'bold' if line.get('bold') is True else 'normal'}"
+    )
+    text += f"<u>{underlined}</u>{suffix}" if underlined else suffix
+    if tab:
+        text = f'<span>{text}</span><span>{tab}</span>'
+    class_name = "md2gost-title-page-form-line"
+    if tab:
+        class_name += " md2gost-title-page-form-line--split"
+    return f'      <div class="{class_name}" style="{styles}">{text}</div>'
+
+
+def _title_form_points(value: object, default: float) -> str:
+    if isinstance(value, int | float) and not isinstance(value, bool) and 0 <= value <= 1000:
+        return _length(value, "pt")
+    return _length(default, "pt")
 
 
 def _render_title_page_item(item: dict[str, Any], base_class: str) -> str:
@@ -316,11 +368,14 @@ def _render_toc_entry(entry: dict[str, Any], *, dot_leader: bool) -> str:
     link = escape(text)
     if href is not None:
         link = f'<a class="md2gost-toc-link" href="{escape(href, quote=True)}">{link}</a>'
+    title_class = "md2gost-toc-title"
+    if number:
+        title_class += " md2gost-toc-title--numbered"
+        link = f'<span class="md2gost-toc-number">{escape(number)} </span>{link}'
     return (
         '      <div class="md2gost-toc-entry" '
         f'data-toc-level="{level}" style="--md2gost-toc-level: {level};">'
-        f'<span class="md2gost-toc-number">{escape(number)}</span>'
-        f'<span class="md2gost-toc-title">{link}</span>'
+        f'<span class="{title_class}">{link}</span>'
         f'<span class="md2gost-toc-leader{leader_class}" aria-hidden="true"></span>'
         f'<span class="md2gost-toc-page-number">{escape(page)}</span>'
         "</div>"
@@ -1049,32 +1104,53 @@ def _render_css(document: PreviewDocument, styles: _StyleRegistry) -> str:
         "      margin-top: auto;",
         "      text-align: center;",
         "    }",
+        "    .md2gost-title-page--form {",
+        "      padding-top: 0;",
+        "      padding-bottom: 4.6pt;",
+        "      line-height: 17.4pt;",
+        "    }",
+        "    .md2gost-title-page-form-line {",
+        "      overflow-wrap: anywhere;",
+        "    }",
+        "    .md2gost-title-page-form-line--split {",
+        "      display: flex;",
+        "      flex-wrap: wrap;",
+        "      justify-content: space-between;",
+        "      column-gap: 12pt;",
+        "    }",
+        "    .md2gost-title-page-form-line--split > :last-child {",
+        "      margin-left: auto;",
+        "      text-align: right;",
+        "    }",
         "    .md2gost-toc {",
         "      width: 100%;",
         "    }",
         "    .md2gost-toc-entry {",
         "      display: grid;",
-        "      grid-template-columns: auto minmax(0, auto) minmax(0, 1fr) auto;",
-        "      align-items: baseline;",
+        "      grid-template-columns: minmax(0, auto) minmax(0, 1fr) auto;",
+        "      align-items: last baseline;",
         "      min-width: 0;",
-        "      margin-bottom: 10pt;",
-        "      padding-left: calc((var(--md2gost-toc-level) - 1) * 0.75cm);",
+        "      margin-top: var(--md2gost-toc-entry-space-before, 0pt);",
+        "      margin-bottom: var(--md2gost-toc-entry-space-after, 10pt);",
+        "      padding-left: calc((var(--md2gost-toc-level) - 1) * "
+        "var(--md2gost-toc-level-indent, 0.75cm));",
         "    }",
         "    .md2gost-toc-number {",
         "      white-space: pre;",
         "    }",
-        "    .md2gost-toc-number:not(:empty)::after {",
-        "      content: ' ';",
-        "    }",
         "    .md2gost-toc-title {",
         "      min-width: 0;",
+        "    }",
+        "    .md2gost-toc-title--numbered {",
+        "      padding-left: var(--md2gost-toc-hanging-indent, 0cm);",
+        "      text-indent: calc(-1 * var(--md2gost-toc-hanging-indent, 0cm));",
         "    }",
         "    .md2gost-toc-link {",
         "      color: #000;",
         "      text-decoration: none;",
         "    }",
         "    .md2gost-toc-leader {",
-        "      align-self: baseline;",
+        "      align-self: last baseline;",
         "      border-bottom: 1px dotted currentColor;",
         "      margin: 0 0.15em;",
         "    }",
@@ -1252,6 +1328,7 @@ def _style_rule(class_name: str, style: dict[str, JsonPrimitive]) -> str:
     declarations = [
         _declaration("font-family", style.get("font_family")),
         _declaration("font-size", style.get("font_size")),
+        _declaration("letter-spacing", style.get("letter_spacing")),
         _line_height_declaration(style),
         _leading_offset_declaration(style),
         _declaration("text-align", style.get("alignment")),
@@ -1259,6 +1336,10 @@ def _style_rule(class_name: str, style: dict[str, JsonPrimitive]) -> str:
         _declaration("margin-left", style.get("margin_left")),
         _declaration("text-indent", style.get("text_indent")),
         _declaration("--md2gost-marker-width", style.get("marker_width")),
+        _declaration("--md2gost-toc-level-indent", style.get("toc_level_indent")),
+        _declaration("--md2gost-toc-hanging-indent", style.get("toc_hanging_indent")),
+        _declaration("--md2gost-toc-entry-space-before", style.get("toc_entry_space_before")),
+        _declaration("--md2gost-toc-entry-space-after", style.get("toc_entry_space_after")),
         _declaration("margin-top", style.get("space_before", "0pt")),
         _declaration("margin-bottom", style.get("space_after", "0pt")),
         _declaration("padding-top", style.get("padding_before")),

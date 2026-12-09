@@ -15,6 +15,7 @@ import docx
 from docx.document import Document as DocxDocument
 from docx.enum.style import WD_STYLE_TYPE
 from docx.enum.text import WD_LINE_SPACING, WD_PARAGRAPH_ALIGNMENT
+from docx.oxml import OxmlElement
 from docx.oxml.ns import qn
 from docx.shared import Length, Pt, RGBColor
 
@@ -75,6 +76,8 @@ def _apply_normal_style(document: DocxDocument, config: Config) -> None:
     pf = style.paragraph_format
     pf.alignment = _ALIGNMENT_MAP[config.paragraph.alignment]
     pf.first_line_indent = parse_length(config.paragraph.indent_first_line)
+    pf.space_before = parse_length(config.paragraph.space_before)
+    pf.space_after = parse_length(config.paragraph.space_after)
     pf.line_spacing = config.font.line_spacing
     pf.line_spacing_rule = WD_LINE_SPACING.MULTIPLE
 
@@ -88,8 +91,7 @@ def _apply_heading_styles(document: DocxDocument, config: Config) -> None:
             continue
         spec = config.headings.levels.get(level) or HeadingLevel()
         _apply_heading_level(style, spec, default_font=config.font)
-        if config.headings.numbering == "none":
-            _strip_numbering(style)
+        _strip_numbering(style)
     _apply_structural_heading_style(document, config)
 
 
@@ -100,14 +102,14 @@ def _apply_heading_level(style: Any, spec: HeadingLevel, *, default_font: Font) 
     style.font.bold = spec.bold
     style.font.italic = spec.italic
     rpr = style.element.get_or_add_rPr()
-    for existing in rpr.findall(qn("w:caps")):
-        rpr.remove(existing)
-    if spec.uppercase:
-        # caps-эффект задаётся прямо в rPr.
-        from lxml import etree
-
-        caps = etree.SubElement(rpr, qn("w:caps"))
-        caps.set(qn("w:val"), "true")
+    style.font.all_caps = True if spec.uppercase else None
+    spacing = parse_length(spec.letter_spacing).twips
+    if spacing:
+        node = OxmlElement("w:spacing")
+        node.set(qn("w:val"), str(spacing))
+        rpr.insert_element_before(
+            node, "w:w", "w:kern", "w:position", "w:sz", "w:szCs", "w:highlight"
+        )
     pf = style.paragraph_format
     pf.alignment = _ALIGNMENT_MAP[spec.alignment]
     pf.space_before = parse_length(spec.space_before)
@@ -127,7 +129,6 @@ def _apply_structural_heading_style(document: DocxDocument, config: Config) -> N
             WD_STYLE_TYPE.PARAGRAPH,
         ))
     style.base_style = document.styles["Normal"]
-    _strip_numbering(style)
     _apply_heading_level(style, config.headings.structural, default_font=config.font)
     _strip_numbering(style)
 

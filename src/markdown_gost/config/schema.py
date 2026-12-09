@@ -235,12 +235,31 @@ class Paragraph(_Strict):
         description="Красная строка обычного параграфа",
         json_schema_extra=_ui("paragraph", 20),
     )
+    space_before: str = Field(
+        "0pt",
+        title="Отступ сверху",
+        description="Вертикальный отступ перед абзацем основного текста",
+        json_schema_extra=_ui("paragraph", 21),
+    )
+    space_after: str = Field(
+        "10pt",
+        title="Отступ снизу",
+        description="Вертикальный отступ после абзаца основного текста",
+        json_schema_extra=_ui("paragraph", 22),
+    )
     inline_code: InlineCode = Field(
         default_factory=InlineCode,
         title="Inline-код",
         description="Оформление inline-кода (`code`)",
         json_schema_extra=_ui("paragraph", 30),
     )
+
+    @field_validator("space_before", "space_after")
+    @classmethod
+    def _validate_spacing(cls, value: str) -> str:
+        if parse_length(value) < 0:
+            raise ValueError("spacing length must be non-negative")
+        return value
 
 
 class HeadingLevel(_Strict):
@@ -306,6 +325,18 @@ class HeadingLevel(_Strict):
         description="Красная строка заголовка",
         json_schema_extra=_ui("headings", 110),
     )
+    letter_spacing: str = Field(
+        "0pt",
+        title="Межбуквенный интервал",
+        description="Дополнительное расстояние между символами заголовка",
+        json_schema_extra=_ui("headings", 111),
+    )
+
+    @field_validator("letter_spacing")
+    @classmethod
+    def _validate_letter_spacing(cls, value: str) -> str:
+        parse_length(value)
+        return value
 
 
 class Headings(_Strict):
@@ -339,6 +370,25 @@ class Headings(_Strict):
         description="H1 без номера с этими названиями рендерятся как структурные",
         json_schema_extra=_ui("headings", 46),
     )
+    toc_indent_per_level: str = Field(
+        "0.75cm",
+        title="Отступ на уровень в содержании",
+        description="Смещение вправо для каждого вложенного уровня",
+        json_schema_extra=_ui("headings", 47),
+    )
+    toc_hanging_indent: str = Field(
+        "0.75cm",
+        title="Выступ номера в содержании",
+        description="Смещение продолжения нумерованной записи относительно ее начала",
+        json_schema_extra=_ui("headings", 48),
+    )
+
+    @field_validator("toc_indent_per_level", "toc_hanging_indent")
+    @classmethod
+    def _validate_toc_indent(cls, value: str) -> str:
+        if parse_length(value) < 0:
+            raise ValueError("indent length must be non-negative")
+        return value
 
 
 class CaptionStyle(_Strict):

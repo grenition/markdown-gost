@@ -37,7 +37,7 @@ def render_preview(params: dict[str, Any], context: PreviewTemplateContext) -> N
                 "number": entry.number,
                 "numbered": entry.numbered,
                 "page": entry.page,
-                "text": entry.text,
+                "text": entry.display_text,
             }
             entries.append(toc_entry)
 
@@ -74,4 +74,8 @@ def _toc_style(context: PreviewTemplateContext) -> dict[str, Any]:
         "indent_first_line": "0cm",
         "space_before": "0pt",
         "space_after": "0pt",
+        "toc_level_indent": config.headings.toc_indent_per_level,
+        "toc_hanging_indent": config.headings.toc_hanging_indent,
+        "toc_entry_space_before": config.paragraph.space_before,
+        "toc_entry_space_after": config.paragraph.space_after,
     }

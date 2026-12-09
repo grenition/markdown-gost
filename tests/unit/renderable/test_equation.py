@@ -101,9 +101,13 @@ def _content_row(tbl):
 # ---- структура таблицы ----------------------------------------------------
 
 
-def test_block_equation_default_renders_one_content_row_without_spacing_rows(
-    document, config, layout
-):
+@pytest.mark.parametrize(
+    ("config_yaml", "spacer_heights"),
+    [("preset: ''\n", []), ("preset: gost-7-32-2017\n", ["484", "484"])],
+)
+def test_block_equation_renders_content_and_spacing_rows(config_yaml, spacer_heights, layout):
+    config = load_config_from_string(config_yaml)
+    document = build_document(config)
     eq = Equation(document, config, ast.Equation(latex="a+b=c"))
     eq.set_number(1)
     items = _drain(eq, layout)
@@ -111,8 +115,9 @@ def test_block_equation_default_renders_one_content_row_without_spacing_rows(
     assert len(tables) == 1, items
     tbl = tables[0].docx_element._element
     rows = tbl.findall(qn("w:tr"))
-    assert len(rows) == 1
-    cells = rows[0].findall(qn("w:tc"))
+    assert len(rows) == 1 + len(spacer_heights)
+    assert [row.get(qn("w:val")) for row in tbl.findall(".//" + qn("w:trHeight"))] == spacer_heights
+    cells = _content_row(tbl).findall(qn("w:tc"))
     assert len(cells) == 2
 
 
